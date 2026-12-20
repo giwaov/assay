@@ -1,62 +1,178 @@
-/* hallmark v2.0.0 · theme: custom · idea: "Swiss clearinghouse ledger that assays prediction-market spreads and whale wallets before capital enters." · vibe: "austere mineral paper, cobalt ink, vermilion trap stamps" · paper: light · display: Castoro · body: IBM Plex Sans · mono: IBM Plex Mono · accent: Prussian Cobalt · posture: semantic-functional · axes: light/roman-serif/cool · hero: live clearing ledger above the fold · signature: CLOB depth walk and 17-year settlement trap catch */
-/* critique: crisp daylight clearinghouse sheet — zero dark neon, zero purple gradients, zero eyebrows or tracked capitals, zero card-in-card nesting, tabular numbers everywhere */
+/* Assay Design System v2 — Independently Art-Directed Dual Themes
+   Light: "Mineral Precision Paper" (warm alabaster, ceramic surfaces, Prussian Cobalt, Verdigris, Vermilion)
+   Dark:  "Obsidian Clearing Desk"  (carbon obsidian, brushed slate surfaces, Cobalt Ice, Emerald Mint, Coral Vermilion)
+*/
 
-:root {
-  /* Mineral clearinghouse paper & ink */
-  --color-ground: oklch(0.971 0.004 105);
-  --color-surface: oklch(0.997 0.001 105);
-  --color-surface-subtle: oklch(0.949 0.006 105);
-  --color-surface-hover: oklch(0.958 0.005 105);
-  --color-surface-selected: oklch(0.944 0.015 248);
-  --color-backdrop: oklch(0.15 0.01 250 / 0.45);
+:root,
+[data-theme="light"] {
+  color-scheme: light;
 
-  --color-ink: oklch(0.185 0.014 248);
-  --color-ink-secondary: oklch(0.355 0.014 248);
-  --color-muted: oklch(0.495 0.012 248);
-  --color-rule: oklch(0.865 0.008 105);
-  --color-rule-strong: oklch(0.755 0.010 105);
+  /* Mineral Daylight Surfaces */
+  --color-ground: #f3f4f0;
+  --color-ground-dot: rgba(15, 23, 42, 0.055);
+  --color-surface: #ffffff;
+  --color-surface-elevated: #ffffff;
+  --color-surface-subtle: #ecede8;
+  --color-surface-well: #f6f7f4;
+  --color-surface-hover: #f0f2ed;
+  --color-surface-selected: #edf3fa;
+  --color-mast-bg: rgba(255, 255, 255, 0.86);
+  --color-backdrop: rgba(12, 18, 28, 0.44);
 
-  /* Primary functional cobalt */
-  --color-accent: oklch(0.385 0.118 252);
-  --color-accent-hover: oklch(0.325 0.118 252);
-  --color-accent-ink: oklch(0.99 0.002 252);
-  --color-accent-tint: oklch(0.945 0.022 252);
+  /* Ink & Rules */
+  --color-ink: #0f141a;
+  --color-ink-secondary: #394351;
+  --color-muted: #626d7c;
+  --color-rule: #dde0d8;
+  --color-rule-strong: #c4c9be;
+  --color-inner-highlight: rgba(255, 255, 255, 0.9);
 
-  /* Semantic clearing verdicts */
-  --color-pass: oklch(0.425 0.108 162);
-  --color-pass-bg: oklch(0.948 0.028 162);
-  --color-pass-rule: oklch(0.825 0.062 162);
+  /* Precision Cobalt Accent */
+  --color-accent: #164b8a;
+  --color-accent-hover: #113b6f;
+  --color-accent-ink: #ffffff;
+  --color-accent-tint: rgba(22, 75, 138, 0.09);
+  --color-accent-ring: rgba(22, 75, 138, 0.24);
 
-  --color-fail: oklch(0.475 0.168 25);
-  --color-fail-bg: oklch(0.954 0.026 25);
-  --color-fail-rule: oklch(0.835 0.075 25);
+  /* Official CoinStats Brand Tokens */
+  --color-coinstats: #ff9332;
+  --color-coinstats-deep: #ea5237;
+  --color-coinstats-bg: rgba(255, 147, 50, 0.11);
+  --color-coinstats-rule: rgba(234, 82, 55, 0.24);
 
-  --color-warn: oklch(0.495 0.128 68);
-  --color-warn-bg: oklch(0.958 0.032 76);
-  --color-warn-rule: oklch(0.845 0.068 74);
+  /* Venue Accents */
+  --color-pm: #2563eb;
+  --color-kalshi: #0b7a54;
 
-  /* Chart ramp */
-  --color-chart-line: oklch(0.385 0.118 252);
-  --color-chart-fill: oklch(0.385 0.118 252 / 0.12);
-  --color-chart-depth-used: oklch(0.475 0.168 25 / 0.72);
-  --color-chart-depth-free: oklch(0.78 0.012 248 / 0.45);
-  --color-chart-pass-bar: oklch(0.445 0.108 162);
-  --color-chart-warn-bar: oklch(0.555 0.128 68);
-  --color-chart-fail-bar: oklch(0.505 0.168 25);
+  /* Semantic Clearing Verdicts */
+  --color-pass: #0a6e4e;
+  --color-pass-bg: #eaf7f1;
+  --color-pass-rule: #a8dec8;
+
+  --color-fail: #c2311e;
+  --color-fail-bg: #fdf0ee;
+  --color-fail-rule: #efb8b0;
+
+  --color-warn: #9a5b06;
+  --color-warn-bg: #fef6e8;
+  --color-warn-rule: #e9cf9c;
+
+  /* Data Visualization Ramp */
+  --color-chart-line: #164b8a;
+  --color-chart-fill-start: rgba(22, 75, 138, 0.18);
+  --color-chart-fill-end: rgba(22, 75, 138, 0);
+  --color-chart-grid: rgba(15, 23, 42, 0.075);
+  --color-chart-depth-used: rgba(194, 49, 30, 0.78);
+  --color-chart-depth-used-kalshi: rgba(11, 122, 84, 0.76);
+  --color-chart-depth-free: rgba(100, 116, 139, 0.22);
+  --color-chart-pass-bar: #0c7a56;
+  --color-chart-warn-bar: #b46a0b;
+  --color-chart-fail-bar: #c2311e;
+
+  /* Elevation & Depth */
+  --shadow-xs: 0 1px 2px rgba(15, 20, 26, 0.04);
+  --shadow-sm: 0 1px 2px rgba(15, 20, 26, 0.045), 0 4px 12px rgba(15, 20, 26, 0.035);
+  --shadow-md: 0 4px 12px rgba(15, 20, 26, 0.07), 0 12px 30px rgba(15, 20, 26, 0.06);
+  --shadow-lg: 0 12px 32px rgba(15, 20, 26, 0.12), 0 24px 60px rgba(15, 20, 26, 0.10);
+
+  /* Shimmer */
+  --shimmer-base: #e7e9e3;
+  --shimmer-highlight: #f5f6f3;
 
   /* Typography */
   --font-display: "Castoro", Georgia, "Times New Roman", serif;
-  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Geometry & layout */
-  --radius-xs: 2px;
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --container-max: 1380px;
-  --mast-height: 58px;
+  /* Geometry & Layout */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+  --container-max: 1400px;
+  --mast-height: 62px;
 
-  /* Motion */
+  /* Motion Physics */
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.36, 0.64, 1);
   --ease-crisp: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --dur-fast: 140ms;
+  --dur-fast: 150ms;
+  --dur-med: 240ms;
+  --dur-slow: 360ms;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Obsidian Clearing Desk Surfaces (Independently Art-Directed) */
+  --color-ground: #0a0d12;
+  --color-ground-dot: rgba(255, 255, 255, 0.042);
+  --color-surface: #11161f;
+  --color-surface-elevated: #171e2b;
+  --color-surface-subtle: #161c27;
+  --color-surface-well: #0d1118;
+  --color-surface-hover: #18202d;
+  --color-surface-selected: rgba(91, 164, 245, 0.12);
+  --color-mast-bg: rgba(14, 18, 26, 0.86);
+  --color-backdrop: rgba(3, 5, 9, 0.72);
+
+  /* Crisp Cool Ivory Ink & Specular Hairlines */
+  --color-ink: #eef2f8;
+  --color-ink-secondary: #b0bac9;
+  --color-muted: #7c8899;
+  --color-rule: rgba(255, 255, 255, 0.085);
+  --color-rule-strong: rgba(255, 255, 255, 0.16);
+  --color-inner-highlight: rgba(255, 255, 255, 0.055);
+
+  /* Luminous Cobalt Ice Accent */
+  --color-accent: #5ba4f5;
+  --color-accent-hover: #7cb8fa;
+  --color-accent-ink: #071220;
+  --color-accent-tint: rgba(91, 164, 245, 0.14);
+  --color-accent-ring: rgba(91, 164, 245, 0.34);
+
+  /* CoinStats Official Brand Accent tuned for Obsidian */
+  --color-coinstats: #ff9f45;
+  --color-coinstats-deep: #f06449;
+  --color-coinstats-bg: rgba(255, 147, 50, 0.13);
+  --color-coinstats-rule: rgba(255, 147, 50, 0.30);
+
+  /* Venue Accents */
+  --color-pm: #60a5fa;
+  --color-kalshi: #34d399;
+
+  /* Semantic Clearing Verdicts (Restrained, High-Contrast, Non-Neon) */
+  --color-pass: #34d399;
+  --color-pass-bg: rgba(16, 185, 129, 0.11);
+  --color-pass-rule: rgba(52, 211, 153, 0.28);
+
+  --color-fail: #f87171;
+  --color-fail-bg: rgba(239, 68, 68, 0.11);
+  --color-fail-rule: rgba(248, 113, 113, 0.28);
+
+  --color-warn: #fbbf24;
+  --color-warn-bg: rgba(245, 158, 11, 0.11);
+  --color-warn-rule: rgba(251, 191, 36, 0.28);
+
+  /* Data Visualization Ramp (Dark Art-Directed) */
+  --color-chart-line: #5ba4f5;
+  --color-chart-fill-start: rgba(91, 164, 245, 0.24);
+  --color-chart-fill-end: rgba(91, 164, 245, 0);
+  --color-chart-grid: rgba(255, 255, 255, 0.065);
+  --color-chart-depth-used: rgba(248, 113, 113, 0.78);
+  --color-chart-depth-used-kalshi: rgba(52, 211, 153, 0.78);
+  --color-chart-depth-free: rgba(148, 163, 184, 0.18);
+  --color-chart-pass-bar: #34d399;
+  --color-chart-warn-bar: #fbbf24;
+  --color-chart-fail-bar: #f87171;
+
+  /* Deep Grounded Elevation */
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 2px 6px rgba(0, 0, 0, 0.42), 0 8px 20px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 20px 50px rgba(0, 0, 0, 0.7), 0 6px 18px rgba(0, 0, 0, 0.5);
+
+  /* Shimmer */
+  --shimmer-base: #151b26;
+  --shimmer-highlight: #1f2838;
 }

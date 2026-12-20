@@ -21,6 +21,19 @@ import type {
   WalletTokenBalance,
 } from "@/lib/types";
 import { TraderEquityCurve } from "./Charts";
+import { DataAttributionPill, HackathonBadge } from "./CoinStatsBrand";
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  EmptyLedgerArt,
+  LinkIcon,
+  WarnTriangleIcon,
+} from "./Icons";
+import { AutopsySheetSkeleton, LedgerSkeleton } from "./Skeletons";
+import { useToast } from "./Toast";
+import { InfoTooltip } from "./Tooltip";
 
 interface TraderListRow {
   trader: TraderSummary;
@@ -71,6 +84,7 @@ export function WhaleForensicsView({
   onWalletChange?: (addr: string | null) => void;
   onAuditPortfolio?: (addr: string) => void;
 }) {
+  const { pushToast } = useToast();
   const [board, setBoard] = useState<"pnl30d" | "score" | "pnl">("pnl30d");
   const [queryInput, setQueryInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -163,6 +177,7 @@ export function WhaleForensicsView({
     }).toString();
     navigator.clipboard?.writeText(url.toString());
     setCopiedLink(true);
+    pushToast("Deep-linked whale forensics URL copied");
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
@@ -182,6 +197,10 @@ export function WhaleForensicsView({
     <div>
       <section className="instrument-head">
         <div>
+          <div className="instrument-kicker-row">
+            <HackathonBadge />
+            <DataAttributionPill label="CoinStats 7-Endpoint Trader + Wallet API" />
+          </div>
           <h1 className="instrument-title">
             Separate copyable forecasters from market-making bots.
           </h1>
@@ -284,12 +303,14 @@ export function WhaleForensicsView({
           </div>
 
           {loadingList ? (
-            <div className="loading-note">
-              Loading live Polymarket trader leaderboard from CoinStats…
-            </div>
+            <LedgerSkeleton rows={6} />
           ) : rows.length === 0 ? (
-            <div className="empty-note">
-              No traders found. Try pasting a full 42-character 0x address or clearing search.
+            <div className="empty-state">
+              <EmptyLedgerArt />
+              <div className="empty-state-title">No matching traders found</div>
+              <p className="empty-state-sub">
+                Paste a full 42-character Polymarket 0x address or clear your search filter.
+              </p>
             </div>
           ) : (
             <div className="ledger-list">
@@ -362,16 +383,17 @@ export function WhaleForensicsView({
         {/* Right Pane: Deep Forensic Dossier */}
         <section className="autopsy-sheet" aria-label="Trader copyability dossier">
           {loadingDossier ? (
-            <div className="loading-note">
-              Running 7-endpoint Polymarket forensics and Polygon wallet provenance check via
-              CoinStats…
-            </div>
+            <AutopsySheetSkeleton />
           ) : dossierError ? (
             <div className="error-note">{dossierError}</div>
           ) : !dossier || !profile || !assessment ? (
-            <div className="empty-note">
-              Select any wallet from the leaderboard or paste a Polymarket 0x address to run a
-              full forensic copyability audit.
+            <div className="empty-state">
+              <EmptyLedgerArt />
+              <div className="empty-state-title">Select a Polymarket wallet to audit</div>
+              <p className="empty-state-sub">
+                Choose any leaderboard trader or paste a 0x address to run 7-endpoint copyability
+                forensics and on-chain Polygon provenance.
+              </p>
             </div>
           ) : (
             <>
@@ -385,8 +407,18 @@ export function WhaleForensicsView({
                       {assessment.verdictLabel}
                     </span>
                   </div>
-                  <span className="mono" style={{ fontSize: 18, fontWeight: 600 }}>
-                    Copyability {assessment.score} / 100
+                  <span
+                    className="mono"
+                    style={{
+                      fontSize: 18,
+                      fontWeight: 600,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: 6,
+                    }}
+                  >
+                    <span>Copyability {assessment.score} / 100</span>
+                    <InfoTooltip text="Composite human-mirrorability score combining real ROI, trade cadence, burst-bot detection, win rate, and slippage survival." />
                   </span>
                 </div>
 
@@ -411,7 +443,8 @@ export function WhaleForensicsView({
                   <span>{profile.walletAddress}</span>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
-                      {copiedLink ? "Copied share URL" : "Copy share link"}
+                      {copiedLink ? <CheckIcon size={13} /> : <LinkIcon size={13} />}
+                      <span>{copiedLink ? "Copied link" : "Share"}</span>
                     </button>
                     {onAuditPortfolio && (
                       <button
@@ -419,7 +452,8 @@ export function WhaleForensicsView({
                         className="btn-secondary"
                         onClick={() => onAuditPortfolio(profile.walletAddress)}
                       >
-                        Audit open positions →
+                        <span>Audit open positions</span>
+                        <ArrowRightIcon size={13} />
                       </button>
                     )}
                   </div>
@@ -492,8 +526,29 @@ export function WhaleForensicsView({
                             : "flag-pass"
                       }`}
                     >
-                      <div className="flag-title">{f.title}</div>
-                      <div className="flag-detail">{f.detail}</div>
+                      <span
+                        className="flag-icon"
+                        style={{
+                          color:
+                            f.severity === "critical"
+                              ? "var(--color-fail)"
+                              : f.severity === "warn"
+                                ? "var(--color-warn)"
+                                : "var(--color-pass)",
+                        }}
+                      >
+                        {f.severity === "critical" ? (
+                          <AlertCircleIcon size={15} />
+                        ) : f.severity === "warn" ? (
+                          <WarnTriangleIcon size={15} />
+                        ) : (
+                          <CheckCircleIcon size={15} />
+                        )}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div className="flag-title">{f.title}</div>
+                        <div className="flag-detail">{f.detail}</div>
+                      </div>
                     </div>
                   ))}
                 </div>

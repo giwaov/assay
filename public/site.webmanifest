@@ -1,0 +1,26 @@
+{
+  "name": "Assay — Prediction Market Pre-Trade Clearing & Forensics",
+  "short_name": "Assay",
+  "description": "Pre-trade clearing, dual-venue L2 CLOB auditing, whale copyability forensics, and portfolio exit-liquidity stress testing powered by CoinStats API.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0D12",
+  "theme_color": "#164B8A",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/assay-mark.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

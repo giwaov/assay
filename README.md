@@ -45,16 +45,33 @@ Assay is a read-only, deterministic pre-trade clearing workbench powered live by
 - Paste any Polymarket `0x` wallet address (or jump straight from any Whale Forensics dossier) to walk resting Polymarket CLOB **bids** (`walkBidBook`) across the trader's top open positions and compute **realizable liquidation value** vs. paper mark-to-market value, exit slippage haircut (`$` and `bps`), single-market concentration, and live Smart Money opposition.
 - **Deep-Linkable Share URLs:** Every spread audit (`?tab=spreads&pair=...&stake=...&mode=...`), whale autopsy (`?tab=whales&wallet=0x...`), and portfolio audit (`?tab=portfolio&wallet=0x...`) generates a one-click shareable URL.
 
+### 5. Dual-Theme Clearing Desk, Motion & Mobile Experience
+- **Independently Art-Directed Light & Obsidian Dark Modes:** Zero-flash pre-hydration theme sync, system preference detection, smooth transitions, keyboard shortcuts (`1`–`4`, `T`, `A`, `/`, `?`), and contextual formula tooltips.
+- **First-Class Mobile & Tablet UX:** Responsive 2-row tablet masthead and native bottom navigation dock tailored for high-resolution phones (tested on Samsung S25 Ultra `412×915`, tablet `768×1024`, and desktop `1440×900`).
+
+---
+
+## Product Preview
+
+| Obsidian Dark — Spread Audit & Live Edge Waterfall | Light Paper — Cross-Venue Spread Audit |
+|---|---|
+| ![Assay Obsidian Dark Mode — Spread Audit](./docs/screenshots/v2_02_dark_spread.png) | ![Assay Light Mode — Spread Audit](./docs/screenshots/v2_01_light_spread.png) |
+
+| Dual-Venue L2 CLOB Walk & Interactive Chart | Portfolio Exit-Liquidity Risk & S25 Ultra Mobile |
+|---|---|
+| ![Assay Dual-Venue L2 Orderbook & Interactive Chart](./docs/screenshots/v2_03_dark_dual_l2.png) | ![Assay Portfolio Risk Audit](./docs/screenshots/v2_05_dark_portfolio.png) |
+
 ---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  User["Trader Browser\n(Next.js 15 React Client)"] -->|"REST JSON"| API["Next.js Server Routes\n/api/pairs · /api/audit\n/api/traders · /api/trader/:addr\n/api/signals · /api/telemetry"]
-  API --> Cache["In-Memory TTL Cache\n+ In-Flight Dedup\n+ Telemetry Ring Buffer"]
-  API --> Engines["Deterministic Engines\nexecution-engine.ts\ncopyability-engine.ts"]
+  User["Trader Browser\n(Next.js 15 Dual-Theme Client)"] -->|"REST JSON"| API["Next.js Server Routes\n/api/pairs · /api/audit\n/api/traders · /api/trader/:addr\n/api/portfolio/:addr · /api/signals · /api/telemetry"]
+  API --> Cache["3-Tier Distributed Cache\nUpstash Redis → Vercel Runtime Cache → Memory\n+ In-Flight Dedup & Telemetry Ring Buffer"]
+  API --> Engines["Deterministic Engines\nexecution-engine.ts · copyability-engine.ts\nportfolio-engine.ts · kalshi-parser.ts"]
   Cache -->|"X-API-KEY (server-only)"| CS["CoinStats Public API\nhttps://api.coinstats.app/v1/*"]
+  Cache -->|"Public L2 REST"| Kalshi["Kalshi Trade API v2\nLive Binary Orderbook"]
   CS --> Pred["Prediction Markets\nEvents · Cross-Venue · CLOB\nTraders · Signals · Volume"]
   CS --> Wallet["Multi-Chain Wallet API\nPolygon & Ethereum Balances"]
   CS --> Market["Market & Insights API\nCoins · Markets · Fear & Greed · News"]

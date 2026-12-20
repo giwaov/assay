@@ -5,6 +5,11 @@ import { formatCents, formatExactUsd, formatPct, formatUsd } from "@/lib/format"
 import { walkAskBookByUsd } from "@/lib/execution-engine";
 import type { MarketOrderBookResponse, MarketSignalRow } from "@/lib/types";
 import { ClobDepthLadder } from "./Charts";
+import { DataAttributionPill, HackathonBadge } from "./CoinStatsBrand";
+import { CloseIcon, ExternalLinkIcon, RefreshIcon } from "./Icons";
+import { LedgerSkeleton } from "./Skeletons";
+import { useToast } from "./Toast";
+import { InfoTooltip } from "./Tooltip";
 
 interface SignalsPayload {
   success: boolean;
@@ -23,6 +28,7 @@ interface SignalsPayload {
       id: string;
       symbol: string;
       name: string;
+      icon?: string;
       price: number;
       priceChange1d: number;
       priceChange1w: number;
@@ -72,6 +78,7 @@ function formatRejectionReason(reason: string | null | undefined): string {
 }
 
 export function SignalConflictsView() {
+  const { pushToast } = useToast();
   const [data, setData] = useState<SignalsPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +129,10 @@ export function SignalConflictsView() {
     <div>
       <section className="instrument-head">
         <div>
+          <div className="instrument-kicker-row">
+            <HackathonBadge />
+            <DataAttributionPill label="CoinStats Signals & Market Data" />
+          </div>
           <h1 className="instrument-title">
             See when big-money whales and smart money bet opposite sides.
           </h1>
@@ -130,17 +141,39 @@ export function SignalConflictsView() {
             active whale-versus-smart-money conflicts from aligned conviction and single-wallet noise.
           </p>
         </div>
-        <button type="button" className="btn-secondary" onClick={loadSignals} disabled={loading}>
-          {loading ? "Updating signals…" : "Refresh signals"}
+        <button
+          type="button"
+          className="btn-secondary"
+          onClick={() => {
+            loadSignals();
+            pushToast("Refreshing live CoinStats market signals…", "info");
+          }}
+          disabled={loading}
+        >
+          <RefreshIcon size={13} />
+          <span>{loading ? "Updating…" : "Refresh signals"}</span>
         </button>
       </section>
 
-      {/* Macro & Crypto Anchor Bar */}
+      {/* Macro & Crypto Anchor Bar with authentic CoinStats coin logos */}
       {data?.macro && (
         <section className="macro-strip" aria-label="Live CoinStats macro and crypto anchor">
           {data.macro.coins.slice(0, 3).map((c) => (
             <div key={c.id} className="tally-cell">
-              <span className="tally-label">{c.name} ({c.symbol})</span>
+              <span className="tally-label">
+                {c.icon && (
+                  <img
+                    src={c.icon}
+                    alt={c.symbol}
+                    className="coin-avatar"
+                    width={18}
+                    height={18}
+                  />
+                )}
+                <span>
+                  {c.name} ({c.symbol})
+                </span>
+              </span>
               <div className="tally-value">{formatExactUsd(c.price, c.price > 500 ? 0 : 2)}</div>
               <div
                 className={`tally-sub mono ${
@@ -187,9 +220,12 @@ export function SignalConflictsView() {
       )}
 
       {loading && !data ? (
-        <div className="ledger-panel">
-          <div className="loading-note">
-            Loading live composite whale and smart-money signals from CoinStats…
+        <div className="signal-columns">
+          <div className="ledger-panel">
+            <LedgerSkeleton rows={4} />
+          </div>
+          <div className="ledger-panel">
+            <LedgerSkeleton rows={4} />
           </div>
         </div>
       ) : data ? (
@@ -198,7 +234,10 @@ export function SignalConflictsView() {
             {/* Left Column: Active Disagreements */}
             <section className="ledger-panel" aria-label="Whale vs smart money conflicts">
               <div className="ledger-head">
-                <span>Active disagreements (whales vs. smart money)</span>
+                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                  <span>Active disagreements (whales vs. smart money)</span>
+                  <InfoTooltip text="Markets where large-capital whales and historically high-ROI Smart Money wallets hold opposing directional convictions." />
+                </span>
                 <span className="stamp stamp-fail">{data.counts.conflicts} conflicts</span>
               </div>
               {data.conflicts.length === 0 ? (
@@ -396,8 +435,14 @@ export function SignalConflictsView() {
                       fontSize: 13,
                     }}
                   >
-                    <a href={item.link} target="_blank" rel="noopener noreferrer">
-                      {item.title}
+                    <a
+                      href={item.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5 }}
+                    >
+                      <span>{item.title}</span>
+                      <ExternalLinkIcon size={11} />
                     </a>
                     <span style={{ fontSize: 12, color: "var(--color-muted)", whiteSpace: "nowrap" }}>
                       {item.source}
@@ -431,10 +476,11 @@ export function SignalConflictsView() {
               </div>
               <button
                 type="button"
-                className="btn-secondary"
+                className="icon-btn"
                 onClick={() => setInspectSlug(null)}
+                aria-label="Close order book drawer"
               >
-                Close
+                <CloseIcon size={15} />
               </button>
             </div>
             <div className="drawer-body">

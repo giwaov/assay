@@ -57,7 +57,7 @@ export async function GET(req: NextRequest) {
       );
 
     let cryptoContext: {
-      coins: Array<{ id: string; symbol: string; name: string; price: number; priceChange1d: number; priceChange1w: number }>;
+      coins: Array<{ id: string; symbol: string; name: string; icon?: string; price: number; priceChange1d: number; priceChange1w: number }>;
       fearGreed: { value: number; classification: string } | null;
       news: Array<{ id: string; title: string; source: string; link: string; feedDate: number }>;
     } | null = null;
@@ -83,6 +83,7 @@ export async function GET(req: NextRequest) {
           id: String(c.id ?? ""),
           symbol: String(c.symbol ?? ""),
           name: String(c.name ?? ""),
+          icon: String(c.icon ?? ""),
           price: Number(c.price ?? 0),
           priceChange1d: Number(c.priceChange1d ?? 0),
           priceChange1w: Number(c.priceChange1w ?? 0),

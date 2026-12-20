@@ -24,6 +24,26 @@ import {
   EdgeWaterfallChart,
   ProbabilityHistoryChart,
 } from "./Charts";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { DataAttributionPill, HackathonBadge } from "./CoinStatsBrand";
+import {
+  AlertCircleIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  CopyIcon,
+  EmptyLedgerArt,
+  ExternalLinkIcon,
+  InfoCircleIcon,
+  LinkIcon,
+  RefreshIcon,
+  VenueDot,
+  WarnTriangleIcon,
+} from "./Icons";
+import { AutopsySheetSkeleton, LedgerSkeleton } from "./Skeletons";
+import { useToast } from "./Toast";
+import { InfoTooltip } from "./Tooltip";
 
 interface AuditApiPayload {
   success: boolean;
@@ -36,6 +56,7 @@ interface AuditApiPayload {
       id: string;
       symbol: string;
       name: string;
+      icon?: string;
       price: number;
       priceChange1d: number;
       priceChange1w: number;
@@ -84,8 +105,10 @@ export function SpreadAuditView({
   initialMode?: "taker" | "maker" | null;
   onStateChange?: (state: { pair: string | null; stake: number; mode: "taker" | "maker" }) => void;
 }) {
+  const { pushToast } = useToast();
   const [pairs, setPairs] = useState<PairedEventRow[]>([]);
   const [totalPaired, setTotalPaired] = useState<number>(0);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
 
@@ -120,6 +143,7 @@ export function SpreadAuditView({
       const rows: PairedEventRow[] = json.pairs ?? [];
       setPairs(rows);
       setTotalPaired(json.meta?.total ?? rows.length);
+      setLastSyncedAt(json.fetchedAt ?? new Date().toISOString());
 
       const totalVol = (json.venues ?? []).reduce(
         (acc: number, v: { volume24hr: number | null }) => acc + (v.volume24hr ?? 0),
@@ -285,6 +309,7 @@ export function SpreadAuditView({
     };
     navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
     setCopiedReceipt(true);
+    pushToast("Audit receipt JSON copied to clipboard");
     setTimeout(() => setCopiedReceipt(false), 1800);
   };
 
@@ -299,6 +324,7 @@ export function SpreadAuditView({
     }).toString();
     navigator.clipboard?.writeText(url.toString());
     setCopiedLink(true);
+    pushToast("Deep-linked spread URL copied");
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
@@ -306,6 +332,15 @@ export function SpreadAuditView({
     <div>
       <section className="instrument-head">
         <div>
+          <div className="instrument-kicker-row">
+            <HackathonBadge />
+            {lastSyncedAt && (
+              <span className="freshness-chip mono">
+                <ClockIcon size={11} />
+                <span>Synced {lastSyncedAt.slice(11, 19)} UTC</span>
+              </span>
+            )}
+          </div>
           <h1 className="instrument-title">
             Verify a Polymarket–Kalshi spread before you put capital in.
           </h1>
@@ -314,14 +349,20 @@ export function SpreadAuditView({
             fees, and flags expiration or wording mismatches so mirage spreads fail before execution.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={loadPairs}
-          disabled={loadingList}
-        >
-          {loadingList ? "Refreshing live pairs…" : "Refresh live feed"}
-        </button>
+        <div className="head-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              loadPairs();
+              pushToast("Refreshing live cross-venue feed…", "info");
+            }}
+            disabled={loadingList}
+          >
+            <RefreshIcon size={13} />
+            <span>{loadingList ? "Refreshing…" : "Refresh feed"}</span>
+          </button>
+        </div>
       </section>
 
       {/* Interactive stake & filter control strip */}
@@ -484,25 +525,33 @@ export function SpreadAuditView({
             </div>
 
             {loadingList ? (
-              <div className="loading-note">
-                Querying live Polymarket and Kalshi cross-venue pairs from CoinStats…
-              </div>
+              <LedgerSkeleton rows={6} />
             ) : auditedRows.length === 0 ? (
-              <div className="empty-note">
-                No cross-venue pairs matched your filter. Clear the search box or switch category.
+              <div className="empty-state">
+                <EmptyLedgerArt />
+                <div className="empty-state-title">No paired contracts match</div>
+                <p className="empty-state-sub">
+                  Clear the search query or switch category to inspect all live Polymarket–Kalshi
+                  markets.
+                </p>
               </div>
             ) : (
               <div className="ledger-list" role="listbox" aria-label="Cross-venue market list">
-                {auditedRows.map(({ row, preview, hasLiveBook }) => {
+                {auditedRows.map(({ row, preview, hasLiveBook }, idx) => {
                   const pm = row.pair.legs.find((l) => l.venue === "polymarket");
                   const k = row.pair.legs.find((l) => l.venue === "kalshi");
                   const isSelected = selectedEntry?.row.slug === row.slug;
+                  const pmPct = Math.max(0, Math.min(100, (pm?.yesPrice ?? 0.5) * 100));
+                  const kPct = Math.max(0, Math.min(100, (k?.yesPrice ?? 0.5) * 100));
+                  const minSpan = Math.min(pmPct, kPct);
+                  const spanWidth = Math.max(2, Math.abs(pmPct - kPct));
 
                   return (
                     <button
                       key={row.slug}
                       type="button"
                       className="ledger-row"
+                      style={{ animationDelay: `${Math.min(idx * 24, 220)}ms` }}
                       aria-current={isSelected ? "true" : undefined}
                       onClick={() => setSelectedSlug(row.slug)}
                     >
@@ -556,6 +605,21 @@ export function SpreadAuditView({
                           </span>
                         </div>
                       </div>
+                      <div className="ledger-spread-track" aria-hidden="true">
+                        <div
+                          className="ledger-spread-span"
+                          style={{
+                            left: `${minSpan}%`,
+                            width: `${spanWidth}%`,
+                            backgroundColor:
+                              preview.verdict === "EXECUTABLE"
+                                ? "var(--color-pass)"
+                                : preview.verdict === "SETTLEMENT_TRAP"
+                                  ? "var(--color-fail)"
+                                  : "var(--color-warn)",
+                          }}
+                        />
+                      </div>
                     </button>
                   );
                 })}
@@ -565,10 +629,16 @@ export function SpreadAuditView({
 
           {/* Right Pane: Live Execution & Settlement Autopsy Sheet */}
           <section className="autopsy-sheet" aria-label="Selected market execution autopsy">
-            {!selectedEntry || !liveAudit ? (
-              <div className="empty-note">
-                Select any Polymarket–Kalshi pair on the left to inspect its live CLOB order book,
-                quadratic fee waterfall, and settlement contract diff.
+            {loadingList && !selectedEntry ? (
+              <AutopsySheetSkeleton />
+            ) : !selectedEntry || !liveAudit ? (
+              <div className="empty-state">
+                <EmptyLedgerArt />
+                <div className="empty-state-title">Select a paired contract to clear</div>
+                <p className="empty-state-sub">
+                  Choose any Polymarket–Kalshi pair on the left to inspect its dual-venue L2 order
+                  books, quadratic fee waterfall, and settlement parity diff.
+                </p>
               </div>
             ) : (
               <>
@@ -590,10 +660,12 @@ export function SpreadAuditView({
                         </span>
                       )}
                       <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
-                        {copiedLink ? "Copied share URL" : "Copy share link"}
+                        {copiedLink ? <CheckIcon size={13} /> : <LinkIcon size={13} />}
+                        <span>{copiedLink ? "Copied link" : "Share"}</span>
                       </button>
                       <button type="button" className="btn-secondary" onClick={handleCopyReceipt}>
-                        {copiedReceipt ? "Copied receipt JSON" : "Copy audit receipt"}
+                        {copiedReceipt ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
+                        <span>{copiedReceipt ? "Copied JSON" : "Receipt"}</span>
                       </button>
                     </div>
                   </div>
@@ -628,7 +700,10 @@ export function SpreadAuditView({
                               : "metric-v-fail"
                         }`}
                       >
-                        {formatSignedUsd(liveAudit.netProfitUsd, 2)}
+                        <AnimatedNumber
+                          value={liveAudit.netProfitUsd}
+                          format={(n) => formatSignedUsd(n, 2)}
+                        />
                       </div>
                       <div className="stat-block-sub">
                         {formatPct(liveAudit.netReturnPct, 2, true)} on outlay
@@ -636,7 +711,10 @@ export function SpreadAuditView({
                     </div>
 
                     <div className="stat-block">
-                      <span className="stat-block-label">Annualized IRR</span>
+                      <span className="stat-block-label">
+                        <span>Annualized IRR</span>
+                        <InfoTooltip text="Compounded annualized return over the longest leg's lockup window, benchmarked against a 4.5% risk-free US Treasury rate." />
+                      </span>
                       <div
                         className={`stat-block-val ${
                           (liveAudit.annualizedIrrPct ?? 0) >= liveAudit.tbillBenchmarkPct &&
@@ -646,7 +724,14 @@ export function SpreadAuditView({
                         }`}
                       >
                         {liveAudit.annualizedIrrPct !== null
-                          ? `${liveAudit.annualizedIrrPct > 999 ? ">999" : liveAudit.annualizedIrrPct.toFixed(1)}%`
+                          ? liveAudit.annualizedIrrPct > 999
+                            ? ">999%"
+                            : (
+                                <AnimatedNumber
+                                  value={liveAudit.annualizedIrrPct}
+                                  format={(n) => `${n.toFixed(1)}%`}
+                                />
+                              )
                           : "—"}
                       </div>
                       <div className="stat-block-sub">
@@ -657,8 +742,16 @@ export function SpreadAuditView({
                     </div>
 
                     <div className="stat-block">
-                      <span className="stat-block-label">Quadratic venue fees</span>
-                      <div className="stat-block-val">{formatExactUsd(liveAudit.totalFeesUsd, 2)}</div>
+                      <span className="stat-block-label">
+                        <span>Quadratic venue fees</span>
+                        <InfoTooltip text="Live per-market venue fee schedules pulled from CoinStats: Polymarket C·r·P·(1−P) and Kalshi ceil(M·r·C·P·(1−P))." />
+                      </span>
+                      <div className="stat-block-val">
+                        <AnimatedNumber
+                          value={liveAudit.totalFeesUsd}
+                          format={(n) => formatExactUsd(n, 2)}
+                        />
+                      </div>
                       <div className="stat-block-sub">
                         {((liveAudit.pmFeePerContract + liveAudit.kalshiFeePerContract) * 100).toFixed(2)}¢ / contract
                       </div>
@@ -666,7 +759,12 @@ export function SpreadAuditView({
 
                     <div className="stat-block">
                       <span className="stat-block-label">Matched contracts</span>
-                      <div className="stat-block-val">{liveAudit.contracts.toLocaleString()}</div>
+                      <div className="stat-block-val">
+                        <AnimatedNumber
+                          value={liveAudit.contracts}
+                          format={(n) => Math.round(n).toLocaleString()}
+                        />
+                      </div>
                       <div className="stat-block-sub">
                         Payout {formatExactUsd(liveAudit.guaranteedPayoutUsd, 0)} if rules align
                       </div>
@@ -770,6 +868,7 @@ export function SpreadAuditView({
                     <ClobDepthLadder
                       walk={liveAudit.pmBookWalk}
                       sideLabel={`PM ${liveAudit.direction.pmSide.toUpperCase()}`}
+                      venue="polymarket"
                     />
                   ) : (
                     <p style={{ fontSize: 13, color: "var(--color-muted)" }}>
@@ -784,6 +883,7 @@ export function SpreadAuditView({
                       <ClobDepthLadder
                         walk={liveAudit.kalshiBookWalk}
                         sideLabel={`KALSHI ${liveAudit.direction.kalshiSide.toUpperCase()}`}
+                        venue="kalshi"
                       />
                     </div>
                   )}
@@ -832,10 +932,19 @@ export function SpreadAuditView({
                   <div className="parity-grid">
                     <div className="parity-col parity-col-pm">
                       <div className="parity-venue">
-                        <span>Polymarket</span>
+                        <span className="venue-badge">
+                          <VenueDot venue="polymarket" />
+                          <span>Polymarket</span>
+                        </span>
                         {pmLeg?.externalUrl && (
-                          <a href={pmLeg.externalUrl} target="_blank" rel="noopener noreferrer">
-                            Open market
+                          <a
+                            href={pmLeg.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}
+                          >
+                            <span>Open market</span>
+                            <ExternalLinkIcon size={11} />
                           </a>
                         )}
                       </div>
@@ -856,10 +965,19 @@ export function SpreadAuditView({
 
                     <div className="parity-col parity-col-kalshi">
                       <div className="parity-venue">
-                        <span>Kalshi</span>
+                        <span className="venue-badge">
+                          <VenueDot venue="kalshi" />
+                          <span>Kalshi</span>
+                        </span>
                         {kalshiLeg?.externalUrl && (
-                          <a href={kalshiLeg.externalUrl} target="_blank" rel="noopener noreferrer">
-                            Open market
+                          <a
+                            href={kalshiLeg.externalUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12 }}
+                          >
+                            <span>Open market</span>
+                            <ExternalLinkIcon size={11} />
                           </a>
                         )}
                       </div>
@@ -895,16 +1013,44 @@ export function SpreadAuditView({
                                 : ""
                         }`}
                       >
-                        <div className="flag-title">{flag.title}</div>
-                        <div className="flag-detail">{flag.detail}</div>
+                        <span
+                          className="flag-icon"
+                          style={{
+                            color:
+                              flag.severity === "critical"
+                                ? "var(--color-fail)"
+                                : flag.severity === "warn"
+                                  ? "var(--color-warn)"
+                                  : flag.severity === "pass"
+                                    ? "var(--color-pass)"
+                                    : "var(--color-accent)",
+                          }}
+                        >
+                          {flag.severity === "critical" ? (
+                            <AlertCircleIcon size={15} />
+                          ) : flag.severity === "warn" ? (
+                            <WarnTriangleIcon size={15} />
+                          ) : flag.severity === "pass" ? (
+                            <CheckCircleIcon size={15} />
+                          ) : (
+                            <InfoCircleIcon size={15} />
+                          )}
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <div className="flag-title">{flag.title}</div>
+                          <div className="flag-detail">{flag.detail}</div>
+                        </div>
                       </div>
                     ))}
                   </div>
 
                   {deepAudit?.detail?.description && (
-                    <details className="rules-details">
-                      <summary>Read verbatim Polymarket resolution clause</summary>
-                      <div className="rules-body">{deepAudit.detail.description}</div>
+                    <details className="disclosure-box">
+                      <summary>
+                        <span>Read verbatim Polymarket resolution clause</span>
+                        <ChevronDownIcon size={15} className="disclosure-chevron" />
+                      </summary>
+                      <div className="disclosure-body">{deepAudit.detail.description}</div>
                     </details>
                   )}
                 </div>
@@ -928,14 +1074,23 @@ export function SpreadAuditView({
                   <div className="sheet-band">
                     <div className="band-head">
                       <h3 className="band-title">Live crypto spot & sentiment anchor</h3>
-                      <span className="band-meta">
-                        CoinStats Coins, Fear & Greed, and News APIs
-                      </span>
+                      <DataAttributionPill label="CoinStats Coins, Fear & Greed & News" />
                     </div>
                     <div className="stat-strip">
                       {deepAudit.cryptoContext.coins.map((c) => (
                         <div key={c.id} className="stat-block">
-                          <span className="stat-block-label">{c.symbol} spot</span>
+                          <span className="stat-block-label">
+                            {c.icon && (
+                              <img
+                                src={c.icon}
+                                alt={c.symbol}
+                                className="coin-avatar"
+                                width={16}
+                                height={16}
+                              />
+                            )}
+                            <span>{c.symbol} spot</span>
+                          </span>
                           <div className="stat-block-val">{formatExactUsd(c.price, 0)}</div>
                           <div
                             className={`stat-block-sub mono ${

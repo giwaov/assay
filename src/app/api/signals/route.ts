@@ -68,6 +68,7 @@ export async function GET() {
           id: String(c.id ?? ""),
           symbol: String(c.symbol ?? ""),
           name: String(c.name ?? ""),
+          icon: String(c.icon ?? ""),
           price: Number(c.price ?? 0),
           priceChange1d: Number(c.priceChange1d ?? 0),
           priceChange1w: Number(c.priceChange1w ?? 0),

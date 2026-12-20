@@ -16,6 +16,12 @@ import type {
   TraderSummary,
   WalletTokenBalance,
 } from "@/lib/types";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { DataAttributionPill, HackathonBadge } from "./CoinStatsBrand";
+import { ArrowRightIcon, CheckIcon, EmptyLedgerArt, LinkIcon } from "./Icons";
+import { PortfolioSkeleton } from "./Skeletons";
+import { useToast } from "./Toast";
+import { InfoTooltip } from "./Tooltip";
 
 interface PortfolioApiPayload {
   success: boolean;
@@ -66,6 +72,7 @@ export function PortfolioAuditView({
   onWalletChange?: (addr: string | null) => void;
   onInspectForensics?: (addr: string) => void;
 }) {
+  const { pushToast } = useToast();
   const [addressInput, setAddressInput] = useState<string>(initialWallet ?? "");
   const [activeWallet, setActiveWallet] = useState<string | null>(
     initialWallet && /^0x[a-fA-F0-9]{40}$/.test(initialWallet) ? initialWallet : null
@@ -150,6 +157,7 @@ export function PortfolioAuditView({
     }).toString();
     navigator.clipboard?.writeText(url.toString());
     setCopiedLink(true);
+    pushToast("Deep-linked portfolio risk URL copied");
     setTimeout(() => setCopiedLink(false), 1800);
   };
 
@@ -165,6 +173,10 @@ export function PortfolioAuditView({
     <div>
       <section className="instrument-head">
         <div>
+          <div className="instrument-kicker-row">
+            <HackathonBadge />
+            <DataAttributionPill label="CoinStats Positions, CLOB & Wallet API" />
+          </div>
           <h1 className="instrument-title">
             Stress-test open Polymarket positions against live exit bids.
           </h1>
@@ -184,7 +196,7 @@ export function PortfolioAuditView({
             id="portfolio-wallet-input"
             type="text"
             className="search-box mono"
-            style={{ minWidth: 280, flex: "1 1 320px", maxWidth: 420 }}
+            style={{ minWidth: 280, flex: "1 1 360px", maxWidth: 440, fontSize: 12.5 }}
             placeholder="0x… (paste any Polymarket wallet)"
             value={addressInput}
             onChange={(e) => setAddressInput(e.target.value)}
@@ -223,12 +235,7 @@ export function PortfolioAuditView({
         </div>
       )}
 
-      {loading && !payload && (
-        <div className="loading-note">
-          Fetching active Polymarket positions, walking live CLOB bid ladders, and cross-checking
-          CoinStats Smart Money signals…
-        </div>
-      )}
+      {loading && !payload && <PortfolioSkeleton />}
 
       {payload && audit && (
         <section className="autopsy-sheet" aria-label="Portfolio risk clearing sheet">
@@ -242,7 +249,8 @@ export function PortfolioAuditView({
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                 <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
-                  {copiedLink ? "Copied share URL" : "Copy share link"}
+                  {copiedLink ? <CheckIcon size={13} /> : <LinkIcon size={13} />}
+                  <span>{copiedLink ? "Copied link" : "Share"}</span>
                 </button>
                 {onInspectForensics && (
                   <button
@@ -250,7 +258,8 @@ export function PortfolioAuditView({
                     className="btn-secondary"
                     onClick={() => onInspectForensics(payload.address)}
                   >
-                    Whale forensics →
+                    <span>Whale forensics</span>
+                    <ArrowRightIcon size={13} />
                   </button>
                 )}
               </div>
@@ -270,7 +279,9 @@ export function PortfolioAuditView({
             <div className="stat-strip">
               <div className="stat-block">
                 <span className="stat-block-label">Open mark value</span>
-                <div className="stat-block-val">{formatUsd(audit.totalPaperValueUsd)}</div>
+                <div className="stat-block-val">
+                  <AnimatedNumber value={audit.totalPaperValueUsd} format={(n) => formatUsd(n)} />
+                </div>
                 <div className="stat-block-sub">
                   {audit.openCount} active positions · Unrealized{" "}
                   {formatSignedUsd(audit.totalUnrealizedPnlUsd, 0)}
@@ -278,9 +289,16 @@ export function PortfolioAuditView({
               </div>
 
               <div className="stat-block">
-                <span className="stat-block-label">Realizable CLOB exit</span>
+                <span className="stat-block-label">
+                  <span>Realizable CLOB exit</span>
+                  <InfoTooltip text="Exact cash proceeds computed by walking live resting Polymarket bids downward across the top 6 largest open positions." />
+                </span>
                 <div className="stat-block-val">
-                  {audit.clobAuditedCount > 0 ? formatUsd(audit.auditedRealizableUsd) : "—"}
+                  {audit.clobAuditedCount > 0 ? (
+                    <AnimatedNumber value={audit.auditedRealizableUsd} format={(n) => formatUsd(n)} />
+                  ) : (
+                    "—"
+                  )}
                 </div>
                 <div className="stat-block-sub">
                   vs. {formatUsd(audit.auditedPaperValueUsd)} mark on top {audit.clobAuditedCount}{" "}
@@ -289,7 +307,10 @@ export function PortfolioAuditView({
               </div>
 
               <div className="stat-block">
-                <span className="stat-block-label">Exit slippage haircut</span>
+                <span className="stat-block-label">
+                  <span>Exit slippage haircut</span>
+                  <InfoTooltip text="Immediate liquidation loss relative to mark-to-market value if exited into current resting CLOB bids." />
+                </span>
                 <div
                   className={`stat-block-val ${
                     audit.exitHaircutPct >= 8
@@ -299,9 +320,14 @@ export function PortfolioAuditView({
                         : "metric-v-pass"
                   }`}
                 >
-                  {audit.totalExitHaircutUsd > 0.5
-                    ? `-${formatExactUsd(audit.totalExitHaircutUsd, 0)}`
-                    : "$0"}
+                  {audit.totalExitHaircutUsd > 0.5 ? (
+                    <AnimatedNumber
+                      value={audit.totalExitHaircutUsd}
+                      format={(n) => `-${formatExactUsd(n, 0)}`}
+                    />
+                  ) : (
+                    "$0"
+                  )}
                 </div>
                 <div className="stat-block-sub">
                   -{audit.exitHaircutPct.toFixed(1)}% liquidation impact on bids
@@ -336,8 +362,13 @@ export function PortfolioAuditView({
             </div>
 
             {audit.positions.length === 0 ? (
-              <div className="empty-note">
-                No active open Polymarket positions above $0.01 were found for this address.
+              <div className="empty-state">
+                <EmptyLedgerArt />
+                <div className="empty-state-title">No active open positions</div>
+                <p className="empty-state-sub">
+                  This wallet holds no active Polymarket positions above $0.01 right now. Try one
+                  of the live wallets above.
+                </p>
               </div>
             ) : (
               <div className="table-scroll">
