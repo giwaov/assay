@@ -1,0 +1,62 @@
+/* hallmark v2.0.0 · theme: custom · idea: "Swiss clearinghouse ledger that assays prediction-market spreads and whale wallets before capital enters." · vibe: "austere mineral paper, cobalt ink, vermilion trap stamps" · paper: light · display: Castoro · body: IBM Plex Sans · mono: IBM Plex Mono · accent: Prussian Cobalt · posture: semantic-functional · axes: light/roman-serif/cool · hero: live clearing ledger above the fold · signature: CLOB depth walk and 17-year settlement trap catch */
+/* critique: crisp daylight clearinghouse sheet — zero dark neon, zero purple gradients, zero eyebrows or tracked capitals, zero card-in-card nesting, tabular numbers everywhere */
+
+:root {
+  /* Mineral clearinghouse paper & ink */
+  --color-ground: oklch(0.971 0.004 105);
+  --color-surface: oklch(0.997 0.001 105);
+  --color-surface-subtle: oklch(0.949 0.006 105);
+  --color-surface-hover: oklch(0.958 0.005 105);
+  --color-surface-selected: oklch(0.944 0.015 248);
+  --color-backdrop: oklch(0.15 0.01 250 / 0.45);
+
+  --color-ink: oklch(0.185 0.014 248);
+  --color-ink-secondary: oklch(0.355 0.014 248);
+  --color-muted: oklch(0.495 0.012 248);
+  --color-rule: oklch(0.865 0.008 105);
+  --color-rule-strong: oklch(0.755 0.010 105);
+
+  /* Primary functional cobalt */
+  --color-accent: oklch(0.385 0.118 252);
+  --color-accent-hover: oklch(0.325 0.118 252);
+  --color-accent-ink: oklch(0.99 0.002 252);
+  --color-accent-tint: oklch(0.945 0.022 252);
+
+  /* Semantic clearing verdicts */
+  --color-pass: oklch(0.425 0.108 162);
+  --color-pass-bg: oklch(0.948 0.028 162);
+  --color-pass-rule: oklch(0.825 0.062 162);
+
+  --color-fail: oklch(0.475 0.168 25);
+  --color-fail-bg: oklch(0.954 0.026 25);
+  --color-fail-rule: oklch(0.835 0.075 25);
+
+  --color-warn: oklch(0.495 0.128 68);
+  --color-warn-bg: oklch(0.958 0.032 76);
+  --color-warn-rule: oklch(0.845 0.068 74);
+
+  /* Chart ramp */
+  --color-chart-line: oklch(0.385 0.118 252);
+  --color-chart-fill: oklch(0.385 0.118 252 / 0.12);
+  --color-chart-depth-used: oklch(0.475 0.168 25 / 0.72);
+  --color-chart-depth-free: oklch(0.78 0.012 248 / 0.45);
+  --color-chart-pass-bar: oklch(0.445 0.108 162);
+  --color-chart-warn-bar: oklch(0.555 0.128 68);
+  --color-chart-fail-bar: oklch(0.505 0.168 25);
+
+  /* Typography */
+  --font-display: "Castoro", Georgia, "Times New Roman", serif;
+  --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Geometry & layout */
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --container-max: 1380px;
+  --mast-height: 58px;
+
+  /* Motion */
+  --ease-crisp: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 140ms;
+}

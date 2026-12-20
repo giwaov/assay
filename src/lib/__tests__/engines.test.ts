@@ -1,0 +1,260 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  computeVenueFee,
+  walkAskBook,
+  walkAskBookByUsd,
+  runExecutionAudit,
+} from "../execution-engine.ts";
+import { assessTraderCopyability } from "../copyability-engine.ts";
+import type { CrossVenuePairData, TraderSummary } from "../types.ts";
+
+test("Kalshi quadratic taker fee matches official formula at P=0.50", () => {
+  const res = computeVenueFee(
+    "kalshi",
+    100,
+    0.5,
+    { type: "quadratic", rate: 0.07, multiplier: 1, takerOnly: true },
+    "taker"
+  );
+  assert.equal(res.feeUsd, 1.75);
+});
+
+test("Polymarket fee-exempt geopolitics market charges $0", () => {
+  const res = computeVenueFee(
+    "polymarket",
+    1000,
+    0.22,
+    { type: "none", rate: 0, takerOnly: true },
+    "taker"
+  );
+  assert.equal(res.feeUsd, 0);
+});
+
+test("CLOB walkAskBook computes exact VWAP, levels swept, and shortfall", () => {
+  const walk = walkAskBook(
+    [
+      { price: 0.4, size: 100 },
+      { price: 0.45, size: 100 },
+      { price: 0.5, size: 50 },
+    ],
+    220
+  );
+  assert.equal(walk.filledContracts, 220);
+  assert.equal(walk.unfilledContracts, 0);
+  assert.equal(walk.levelsSwept, 3);
+  assert.equal(walk.bestAsk, 0.4);
+  assert.equal(walk.worstPrice, 0.5);
+  const expectedVwap = (100 * 0.4 + 100 * 0.45 + 20 * 0.5) / 220;
+  assert.ok(Math.abs(walk.vwapPrice - expectedVwap) < 1e-6);
+});
+
+test("Execution audit flags 17-year expiration gap as SETTLEMENT_TRAP", () => {
+  const pair: CrossVenuePairData = {
+    groupId: "test-li-qiang",
+    question: "Will Li Qiang be the next General Secretary of the Chinese Communist Party?",
+    category: "politics",
+    kind: "question",
+    status: "active",
+    endDate: "2028-01-01T04:59:00Z",
+    venues: ["polymarket", "kalshi"],
+    volume24hr: 7400,
+    consensusYes: 0.113,
+    venueCount: 2,
+    aggregate: { consensusYes: 0.113, spread: 0.064, venueCount: 2, comparable: true },
+    legs: [
+      {
+        venue: "polymarket",
+        marketSlug: "li-qiang",
+        question: "Will Li Qiang be the next General Secretary of the Chinese Communist Party?",
+        yesPrice: 0.081,
+        noPrice: 0.919,
+        bestBid: 0.078,
+        bestAsk: 0.084,
+        spread: 0.006,
+        midpoint: 0.081,
+        volume: 500000,
+        volume24hr: 7200,
+        openInterest: 0,
+        liquidity: 177000,
+        startDate: "2026-11-27T00:00:00Z",
+        endDate: "2028-01-01T04:59:00Z",
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "seed",
+        confidence: null,
+        fee: { type: "quadratic", rate: 0.01, takerOnly: true },
+      },
+      {
+        venue: "kalshi",
+        ticker: "KXXISUCCESSOR-45JAN01-LQIA",
+        question: "Will Li Qiang become the next leader of the CCP before Jan 1, 2045?",
+        yesPrice: 0.145,
+        noPrice: 0.855,
+        bestBid: 0.13,
+        bestAsk: 0.16,
+        spread: 0.03,
+        midpoint: 0.145,
+        volume: 19900,
+        volume24hr: 208,
+        openInterest: 3800,
+        liquidity: null,
+        startDate: "2025-09-24T00:00:00Z",
+        endDate: "2045-01-01T15:00:00Z",
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "embedding",
+        confidence: 0.815,
+        fee: { type: "quadratic", rate: 0.07, multiplier: 1, takerOnly: true },
+      },
+    ],
+  };
+
+  const audit = runExecutionAudit({ pair, stakeUsd: 1000, mode: "taker" });
+  assert.equal(audit.verdict, "SETTLEMENT_TRAP");
+  assert.ok((audit.expiryDiffDays ?? 0) > 6000);
+});
+
+test("Execution audit identifies clean executable edge when fees & expiry clear", () => {
+  const soonDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+  const pair: CrossVenuePairData = {
+    groupId: "test-clean-edge",
+    question: "Will Arc launch a token by December 31 2026?",
+    category: "crypto",
+    kind: "question",
+    status: "active",
+    endDate: soonDate,
+    venues: ["polymarket", "kalshi"],
+    volume24hr: 12000,
+    consensusYes: 0.017,
+    venueCount: 2,
+    aggregate: { consensusYes: 0.017, spread: 0.035, venueCount: 2, comparable: true },
+    legs: [
+      {
+        venue: "polymarket",
+        marketSlug: "arc-token",
+        question: "Will Arc launch a token by December 31 2026?",
+        yesPrice: 0.005,
+        noPrice: 0.995,
+        bestBid: 0.004,
+        bestAsk: 0.006,
+        spread: 0.002,
+        midpoint: 0.005,
+        volume: 50000,
+        volume24hr: 5000,
+        openInterest: 0,
+        liquidity: 40000,
+        startDate: "2026-10-01T00:00:00Z",
+        endDate: soonDate,
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "seed",
+        confidence: null,
+        fee: { type: "none", rate: 0, takerOnly: true },
+      },
+      {
+        venue: "kalshi",
+        ticker: "KXARC-26DEC31",
+        question: "Will Arc launch a token before Jan 1, 2027?",
+        yesPrice: 0.04,
+        noPrice: 0.96,
+        bestBid: 0.038,
+        bestAsk: 0.042,
+        spread: 0.004,
+        midpoint: 0.04,
+        volume: 80000,
+        volume24hr: 8000,
+        openInterest: 25000,
+        liquidity: null,
+        startDate: "2026-10-01T00:00:00Z",
+        endDate: soonDate,
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "embedding",
+        confidence: 0.95,
+        fee: { type: "quadratic", rate: 0.07, multiplier: 1, takerOnly: true },
+      },
+    ],
+  };
+
+  const audit = runExecutionAudit({ pair, stakeUsd: 500, mode: "taker" });
+  assert.equal(audit.verdict, "EXECUTABLE");
+  assert.ok(audit.netProfitUsd > 10);
+});
+
+test("Copyability engine distinguishes HFT bot, 99c bond scalper, and copyable specialist", () => {
+  const base: TraderSummary = {
+    walletAddress: "0x0000000000000000000000000000000000000001",
+    displayName: "sample",
+    username: "sample",
+    score: 50,
+    tier: 1,
+    winRate: 50,
+    roi: 5,
+    pnl: 100000,
+    pnl1d: 0,
+    pnl7d: 0,
+    pnl14d: 0,
+    pnl30d: 10000,
+    pnl90d: 50000,
+    unrealizedPnl: 0,
+    volume: 1000000,
+    volume24hr: 0,
+    marketsTraded: 500,
+    decidedCount: 500,
+    winCount: 250,
+    lossCount: 250,
+    tradesTotal: 1000,
+    positionsCount: 20,
+    positionsValue: 10000,
+    avgPositionSize: 500,
+    cashBalance: 1000,
+    isSmartMoney: true,
+    isWhale: true,
+    tags: [],
+    dataTruncated: false,
+  };
+
+  const hft = assessTraderCopyability({
+    trader: { ...base, tradesTotal: 1_612_923, winRate: 35.5, roi: 4.03, dataTruncated: true },
+  });
+  assert.equal(hft.archetype, "HFT_MARKET_MAKER");
+  assert.ok(hft.score < 30);
+
+  const scalper = assessTraderCopyability({
+    trader: { ...base, winRate: 97.6, roi: 0.46, decidedCount: 20054, tradesTotal: 422633 },
+  });
+  assert.equal(scalper.archetype, "BOND_SCALPER");
+
+  const specialist = assessTraderCopyability({
+    trader: { ...base, winRate: 77.4, roi: 21.4, decidedCount: 133, tradesTotal: 4422, pnl30d: 3438 },
+  });
+  assert.equal(specialist.archetype, "COPYABLE_SPECIALIST");
+  assert.ok(specialist.score >= 70);
+});
+
+test("walkAskBookByUsd respects exact USD budget ceiling without overshooting", () => {
+  const walk = walkAskBookByUsd(
+    [
+      { price: 0.05, size: 10_000 }, // $500
+      { price: 0.10, size: 30_000 }, // $3,000
+    ],
+    2500
+  );
+  assert.ok(Math.abs(walk.spentUsd - 2500) < 0.01);
+  assert.equal(walk.budgetExhausted, false);
+  assert.equal(walk.levelsSwept, 2);
+  assert.equal(Math.round(walk.filledContracts), 30_000);
+});
