@@ -49,17 +49,18 @@ flowchart TB
 
 ## Core Modules
 
-### 1. Server-Side CoinStats Client (`src/lib/coinstats.ts`)
+### 1. Server-Side CoinStats & Kalshi Clients (`src/lib/coinstats.ts`, `src/lib/kalshi.ts`, `src/lib/cache.ts`)
 - **Authentication:** Reads `process.env.COINSTATS_API_KEY` and sends `X-API-KEY` strictly server-side.
-- **Credit & Rate-Limit Protection:**
-  - In-memory TTL cache keyed by exact endpoint path (`15s` for live CLOB order books, `30s–45s` for pairs/signals/traders, `120s–180s` for price history, wallet provenance, and macro insights).
-  - In-flight `Promise` deduplication ensures concurrent requests for the same slug or address consume only one CoinStats API call.
+- **3-Tier Distributed Caching & Rate-Limit Protection:**
+  - `src/lib/cache.ts` automatically tiers L1 hot memory with **Upstash Redis REST** (when `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` are configured) or **Vercel Runtime Cache** (`@vercel/functions` `getCache()` automatically on Vercel), falling back cleanly to in-memory TTL locally (`15s` for live CLOB order books, `30s–45s` for pairs/signals/traders, `120s–180s` for price history, wallet provenance, and macro insights).
+  - In-flight `Promise` deduplication ensures concurrent requests for the same slug, ticker, or address consume only one upstream call.
   - Automatic single retry with backoff on transient `429` or `5xx` errors and strict `AbortController` timeouts.
-- **Observability:** Every upstream request (live or TTL cache hit) is logged into a 60-entry telemetry ring buffer exposed via `GET /api/telemetry` alongside live `/v1/usage/credits`.
+- **Direct Kalshi L2 Complement (`src/lib/kalshi.ts`, `src/lib/kalshi-parser.ts`):** Fetches live unauthenticated Kalshi v2 order books (`orderbook_fp`) and converts binary opposite-outcome bids at price `P` into exact ascending asks at `1 − P` so both legs walk real L2 depth simultaneously.
+- **Observability:** Every upstream CoinStats request (live or distributed cache hit) is logged into a 60-entry telemetry ring buffer exposed via `GET /api/telemetry` alongside live `/v1/usage/credits` and the active cache backend.
 
 ### 2. Deterministic Execution Engine (`src/lib/execution-engine.ts`)
 - **Quadratic Fee Math:** Uses each market's live CoinStats `fee` schedule (`type`, `rate`, `multiplier`, `makerRate`, `rebateRate`) with floating-point-safe cent ceiling (`Math.ceil(Number((raw * 100).toFixed(6))) / 100`) for Kalshi and continuous quadratic fees for Polymarket.
-- **L2 CLOB Order-Book Walk:** Walks Polymarket's ascending `asks[]` ladder iteratively to solve the exact matched contract count `C` whose total outlay (CLOB VWAP fill + Kalshi leg + both venue fees) fits the user's dollar stake.
+- **Dual-Venue L2 CLOB Order-Book Walk:** Walks both Polymarket's and Kalshi's ascending `asks[]` ladders simultaneously inside a 4-iteration fixed-point solver to find the exact matched contract count `C` whose total outlay (dual CLOB VWAP fills + both quadratic fees) fits the user's dollar stake.
 - **Settlement & Horizon Parity Audit:** Compares UTC close timestamps, automated match confidence (`method` and `confidence`), calendar year references (allowing `"by Dec 31, 2026"` vs. `"before Jan 1, 2027"` when close dates align), and sensitive legal phrasing (`leader` vs. `head of state`, `announce` vs. `agree`).
 - **Annualized Capital-Lockup IRR:** Compares net settlement return annualized over days-to-final-resolution against a `4.5%` Treasury bill benchmark.
 
@@ -69,4 +70,4 @@ flowchart TB
 - **Slippage Decay Model:** Simulates projected net ROI on a $1,000 mirrored bankroll across `0¢`, `+0.5¢`, `+1.5¢`, `+3.0¢`, and `+5.0¢` follower fill drag and computes exact breakeven slippage tolerance.
 
 ### 4. Verification & Testing (`src/lib/__tests__/engines.test.ts`)
-Deterministic unit tests (7 tests) run natively via Node's test runner (`npm test`), verifying Kalshi quadratic fee rounding, Polymarket fee-exempt contracts, multi-level CLOB VWAP calculation, budget-capped USD order-book sweeps (`walkAskBookByUsd`), 17-year settlement trap detection, clean executable edge detection, and trader archetype classification.
+Deterministic unit tests (9 tests) run natively via Node's test runner (`npm test`), verifying Kalshi quadratic fee rounding, Polymarket fee-exempt contracts, multi-level CLOB VWAP calculation, budget-capped USD order-book sweeps (`walkAskBookByUsd`), Kalshi binary reciprocal L2 orderbook parsing (`parseKalshiOrderBook`), dual-venue simultaneous L2 walking, 17-year settlement trap detection, clean executable edge detection, and trader archetype classification.

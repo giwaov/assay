@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { coinStatsFetch, CoinStatsError } from "@/lib/coinstats";
+import { fetchKalshiOrderBook } from "@/lib/kalshi";
 import type {
   MarketDetailData,
   MarketOrderBookResponse,
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
     const pmSlug = (sp.get("pmSlug") || "").trim();
+    const kalshiTicker = (sp.get("kalshiTicker") || "").trim();
     const category = (sp.get("category") || "").toLowerCase();
 
     if (!pmSlug || !/^[a-zA-Z0-9._-]+$/.test(pmSlug)) {
@@ -27,7 +29,7 @@ export async function GET(req: NextRequest) {
 
     const encodedSlug = encodeURIComponent(pmSlug);
 
-    const [detailRes, bookRes, historyRes, crossVenueRes] = await Promise.all([
+    const [detailRes, bookRes, historyRes, crossVenueRes, kalshiOrderBook] = await Promise.all([
       coinStatsFetch<Wrapped<MarketDetailData>>(
         `/v1/prediction/markets/${encodedSlug}`,
         { ttlMs: 30_000 }
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
         `/v1/prediction/markets/${encodedSlug}/cross-venue`,
         { ttlMs: 45_000 }
       ).catch(() => null),
+      kalshiTicker ? fetchKalshiOrderBook(kalshiTicker) : Promise.resolve(null),
     ]);
 
     // Enrich crypto-related markets with live spot & sentiment context from CoinStats Market Data API
@@ -112,6 +115,7 @@ export async function GET(req: NextRequest) {
       success: true,
       detail: detailRes?.data ?? null,
       orderBook: bookRes?.data ?? null,
+      kalshiOrderBook,
       history: historyRes?.data?.history ?? [],
       crossVenue: crossVenueRes?.data ?? null,
       cryptoContext,

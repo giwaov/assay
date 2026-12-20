@@ -7,7 +7,8 @@ import {
   runExecutionAudit,
 } from "../execution-engine.ts";
 import { assessTraderCopyability } from "../copyability-engine.ts";
-import type { CrossVenuePairData, TraderSummary } from "../types.ts";
+import { parseKalshiOrderBook } from "../kalshi-parser.ts";
+import type { CrossVenuePairData, MarketOrderBookResponse, TraderSummary } from "../types.ts";
 
 test("Kalshi quadratic taker fee matches official formula at P=0.50", () => {
   const res = computeVenueFee(
@@ -257,4 +258,164 @@ test("walkAskBookByUsd respects exact USD budget ceiling without overshooting", 
   assert.equal(walk.budgetExhausted, false);
   assert.equal(walk.levelsSwept, 2);
   assert.equal(Math.round(walk.filledContracts), 30_000);
+});
+
+test("parseKalshiOrderBook converts binary opposite bids into exact ascending asks", () => {
+  const parsed = parseKalshiOrderBook("KXFRPRES1RDEPTS-27JMEL-1-95", {
+    orderbook_fp: {
+      yes_dollars: [
+        ["0.6600", "3227.03"],
+        ["0.6700", "22.00"],
+      ],
+      no_dollars: [
+        ["0.1200", "125.00"],
+        ["0.3000", "5491.02"],
+      ],
+    },
+  });
+  assert.ok(parsed);
+  assert.equal(parsed.books.yes.bestBid, 0.67);
+  assert.equal(parsed.books.yes.bestAsk, 0.7);
+  assert.equal(parsed.books.yes.asks[0].size, 5491.02);
+  assert.equal(parsed.books.yes.asks[1].price, 0.88);
+  assert.equal(parsed.books.no.bestBid, 0.3);
+  assert.equal(parsed.books.no.bestAsk, 0.33);
+  assert.equal(parsed.books.no.asks[0].size, 22);
+  assert.equal(parsed.books.no.asks[1].price, 0.34);
+});
+
+test("Execution audit walks both Polymarket and Kalshi L2 ask ladders simultaneously", () => {
+  const soonDate = new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString();
+  const pair: CrossVenuePairData = {
+    groupId: "test-dual-l2",
+    question: "Will test asset clear dual L2 depth?",
+    category: "crypto",
+    kind: "question",
+    status: "active",
+    endDate: soonDate,
+    venues: ["polymarket", "kalshi"],
+    volume24hr: 50000,
+    consensusYes: 0.5,
+    venueCount: 2,
+    aggregate: { consensusYes: 0.5, spread: 0.08, venueCount: 2, comparable: true },
+    legs: [
+      {
+        venue: "polymarket",
+        marketSlug: "test-dual-l2",
+        question: "Will test asset clear dual L2 depth?",
+        yesPrice: 0.42,
+        noPrice: 0.58,
+        bestBid: 0.41,
+        bestAsk: 0.43,
+        spread: 0.02,
+        midpoint: 0.42,
+        volume: 100000,
+        volume24hr: 20000,
+        openInterest: 0,
+        liquidity: 50000,
+        startDate: "2026-10-01T00:00:00Z",
+        endDate: soonDate,
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "seed",
+        confidence: null,
+        fee: { type: "none", rate: 0, takerOnly: true },
+      },
+      {
+        venue: "kalshi",
+        ticker: "KXTEST-DUAL",
+        question: "Will test asset clear dual L2 depth?",
+        yesPrice: 0.52,
+        noPrice: 0.48,
+        bestBid: 0.51,
+        bestAsk: 0.53,
+        spread: 0.02,
+        midpoint: 0.52,
+        volume: 100000,
+        volume24hr: 20000,
+        openInterest: 40000,
+        liquidity: null,
+        startDate: "2026-10-01T00:00:00Z",
+        endDate: soonDate,
+        active: true,
+        closed: false,
+        resolved: false,
+        externalUrl: null,
+        fetchedAt: null,
+        method: "embedding",
+        confidence: 0.96,
+        fee: { type: "quadratic", rate: 0.07, multiplier: 1, takerOnly: true },
+      },
+    ],
+  };
+
+  const pmBook: MarketOrderBookResponse = {
+    slug: "test-dual-l2",
+    conditionId: "0x1",
+    outcomes: ["Yes", "No"],
+    tickSize: 0.01,
+    minOrderSize: 5,
+    lastTradePrice: 0.42,
+    negRisk: false,
+    books: {
+      yes: {
+        outcome: "Yes",
+        bestBid: 0.41,
+        bestAsk: 0.43,
+        spread: 0.02,
+        midpoint: 0.42,
+        bidLevels: 1,
+        askLevels: 2,
+        bidDepth: 1000,
+        askDepth: 5000,
+        truncated: false,
+        bids: [{ price: 0.41, size: 2000 }],
+        asks: [
+          { price: 0.43, size: 500 },
+          { price: 0.45, size: 5000 },
+        ],
+      },
+      no: {
+        outcome: "No",
+        bestBid: 0.57,
+        bestAsk: 0.59,
+        spread: 0.02,
+        midpoint: 0.58,
+        bidLevels: 1,
+        askLevels: 1,
+        bidDepth: 1000,
+        askDepth: 5000,
+        truncated: false,
+        bids: [{ price: 0.57, size: 2000 }],
+        asks: [{ price: 0.59, size: 5000 }],
+      },
+    },
+  };
+
+  const kalshiBook = parseKalshiOrderBook("KXTEST-DUAL", {
+    orderbook_fp: {
+      // Buying Kalshi NO crosses YES bids inverted: 1 - 0.51 = 0.49 (300 qty), 1 - 0.49 = 0.51 (5000 qty)
+      yes_dollars: [
+        ["0.5100", "300.00"],
+        ["0.4900", "5000.00"],
+      ],
+      no_dollars: [["0.4700", "2000.00"]],
+    },
+  });
+
+  const audit = runExecutionAudit({
+    pair,
+    stakeUsd: 1000,
+    mode: "taker",
+    orderBook: pmBook,
+    kalshiOrderBook: kalshiBook,
+  });
+
+  assert.ok(audit.pmBookWalk && audit.pmBookWalk.levelsSwept === 2);
+  assert.ok(audit.kalshiBookWalk && audit.kalshiBookWalk.levelsSwept === 2);
+  assert.ok(audit.kalshiUnitEntry > 0.49 && audit.kalshiUnitEntry < 0.51);
+  assert.equal(audit.verdict, "EXECUTABLE");
 });

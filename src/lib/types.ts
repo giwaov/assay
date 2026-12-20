@@ -109,6 +109,16 @@ export interface MarketOrderBookResponse {
   };
 }
 
+export interface KalshiOrderBookResponse {
+  ticker: string;
+  source: "kalshi-public-l2";
+  fetchedAt: string;
+  books: {
+    yes: OutcomeOrderBook;
+    no: OutcomeOrderBook;
+  };
+}
+
 export interface MarketDetailData {
   slug: string;
   conditionId: string;
@@ -215,6 +225,7 @@ export interface ExecutionAuditResult {
   annualizedIrrPct: number | null;
   tbillBenchmarkPct: number;
   pmBookWalk: BookWalkResult | null;
+  kalshiBookWalk: BookWalkResult | null;
   kalshiCapacityNote: string;
   kalshiCapacityTight: boolean;
   expiryDiffHours: number | null;

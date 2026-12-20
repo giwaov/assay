@@ -24,7 +24,7 @@ Prediction markets now clear more than **$88M/day** across Polymarket and Kalshi
 Assay is a read-only, deterministic pre-trade clearing workbench powered live by **18 CoinStats API endpoints**. No wallet connection, no signup, and no synthetic or mock data.
 
 ### 1. Spread Audit (Polymarket ↔ Kalshi)
-- **Live CLOB Order-Book Walk:** Walks live Polymarket L2 ask depth for your exact dollar order size (`$50`–`$100,000`) to compute exact VWAP fill price, levels swept, slippage in bps, and liquidity shortfall.
+- **Dual-Venue Live CLOB Order-Book Walk:** Walks live Polymarket L2 ask depth (via CoinStats) AND live Kalshi L2 ask depth (via Kalshi's public binary orderbook feed with exact reciprocal bid-to-ask conversion) simultaneously for your exact dollar order size (`$50`–`$100,000`), computing exact VWAP fill prices, levels swept, slippage in bps, and liquidity shortfalls on both venues.
 - **Exact Quadratic Venue Fees:** Computes live Polymarket (`C × rate × P × (1 − P)`) and Kalshi (`ceil(M × rate × C × P × (1 − P))`) fees directly from CoinStats' per-market `fee` metadata, with instant **Taker** vs. **Maker** switching.
 - **Contract & Settlement Parity Audit:** Diffs Polymarket and Kalshi expiration timestamps, match confidence scores, and sensitive legal phrasing, and discloses verbatim Polymarket resolution clauses alongside UMA Oracle vs. CFTC settlement regimes.
 - **Annualized Capital-Lockup IRR:** Benchmarks net settlement return against a 4.5% risk-free Treasury rate and stamps every pair: **Executable edge**, **Executable (verify terms)**, **Settlement trap**, **Fee-eaten**, **Sub-T-bill lockup**, or **Thin book**.
@@ -92,7 +92,7 @@ All requests are authenticated server-side using `COINSTATS_API_KEY` via the `X-
 ### Run Locally
 
 ```bash
-git clone <your-repo-url>
+git clone https://github.com/giwaov/assay.git
 cd assay
 npm install
 cp .env.example .env.local
@@ -114,5 +114,6 @@ Open [http://localhost:3000](http://localhost:3000).
 ---
 
 ## Methodology Transparency
-- **Kalshi Liquidity Modeling:** CoinStats exposes full multi-level L2 CLOB books for Polymarket international and top-of-book (`bestBid`, `bestAsk`, `volume24hr`, `openInterest`) for Kalshi. Assay walks the exact Polymarket L2 ladder and explicitly notes Kalshi capacity constraints against 24h volume and open interest rather than fabricating Kalshi depth levels.
+- **Dual-Venue L2 Depth:** Assay walks live multi-level L2 CLOB books on **both** venues simultaneously — Polymarket via CoinStats (`/v1/prediction/markets/{slug}/orderbook?depth=25`) and Kalshi via Kalshi's public v2 binary orderbook endpoint (`orderbook_fp`, converting opposite-outcome bids at `P` into exact ascending asks at `1 − P`). If a Kalshi ticker lacks public L2 depth, Assay falls back cleanly to CoinStats top-of-book and flags order sizes exceeding 35% of 24h volume / open interest.
+- **Multi-Tier Distributed Caching:** Server responses use a 3-tier cache (`Upstash Redis REST` when `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` are set → `Vercel Runtime Cache` via `@vercel/functions` automatically on Vercel → in-memory TTL cache locally) plus in-flight request deduplication.
 - **No Financial Advice:** Assay performs mathematical pre-trade verification on public market data. Always verify exact contract rulebooks on Polymarket and Kalshi before trading.

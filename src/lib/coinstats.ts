@@ -1,22 +1,16 @@
+import { cacheGet, cacheSet, getActiveCacheBackend } from "./cache";
 import type { TelemetryEntry } from "./types";
 
 const BASE_URL = "https://api.coinstats.app";
 
-interface CacheEntry<T> {
-  value: T;
-  expiresAt: number;
-}
-
-// Keep cache & telemetry persistent across Next.js dev hot reloads via globalThis
+// Keep in-flight dedup & telemetry persistent across Next.js dev hot reloads via globalThis
 const globalState = globalThis as unknown as {
-  __assayCache?: Map<string, CacheEntry<unknown>>;
   __assayInFlight?: Map<string, Promise<unknown>>;
   __assayTelemetry?: TelemetryEntry[];
   __assayTotalLiveCalls?: number;
   __assayCacheHits?: number;
 };
 
-const cache = (globalState.__assayCache ??= new Map());
 const inFlight = (globalState.__assayInFlight ??= new Map());
 const telemetry = (globalState.__assayTelemetry ??= []);
 globalState.__assayTotalLiveCalls ??= 0;
@@ -45,6 +39,7 @@ export function getTelemetrySnapshot() {
   return {
     liveCalls: globalState.__assayTotalLiveCalls ?? 0,
     cacheHits: globalState.__assayCacheHits ?? 0,
+    cacheBackend: getActiveCacheBackend(),
     recentCalls: telemetry.slice(0, 30),
   };
 }
@@ -72,7 +67,7 @@ export async function coinStatsFetch<T>(
   const apiKey = process.env.COINSTATS_API_KEY;
   if (!apiKey) {
     throw new CoinStatsError(
-      "COINSTATS_API_KEY is not configured in .env.local",
+      "COINSTATS_API_KEY is not configured in environment variables",
       500,
       path
     );
@@ -80,13 +75,13 @@ export async function coinStatsFetch<T>(
 
   const ttlMs = options?.ttlMs ?? 45_000;
   const timeoutMs = options?.timeoutMs ?? 15_000;
-  const now = Date.now();
 
   if (!options?.bypassCache && ttlMs > 0) {
-    const hit = cache.get(path);
-    if (hit && hit.expiresAt > now) {
-      recordTelemetry(path, 200, 1, true);
-      return hit.value as T;
+    const cacheStarted = Date.now();
+    const hit = await cacheGet<T>(`cs:${path}`);
+    if (hit) {
+      recordTelemetry(path, 200, Math.max(1, Date.now() - cacheStarted), true);
+      return hit.value;
     }
   }
 
@@ -135,7 +130,7 @@ export async function coinStatsFetch<T>(
         recordTelemetry(path, res.status, durationMs, false);
 
         if (ttlMs > 0) {
-          cache.set(path, { value: data, expiresAt: Date.now() + ttlMs });
+          await cacheSet(`cs:${path}`, data, ttlMs, ["coinstats"]);
         }
         return data;
       } catch (err) {

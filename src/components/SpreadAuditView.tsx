@@ -13,6 +13,7 @@ import {
 } from "@/lib/format";
 import type {
   AuditVerdictCode,
+  KalshiOrderBookResponse,
   MarketDetailData,
   MarketOrderBookResponse,
   PairedEventRow,
@@ -28,6 +29,7 @@ interface AuditApiPayload {
   success: boolean;
   detail: MarketDetailData | null;
   orderBook: MarketOrderBookResponse | null;
+  kalshiOrderBook?: KalshiOrderBookResponse | null;
   history: PriceHistoryPoint[];
   cryptoContext: {
     coins: Array<{
@@ -89,6 +91,7 @@ export function SpreadAuditView({
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [deepAudit, setDeepAudit] = useState<AuditApiPayload | null>(null);
   const [bookCache, setBookCache] = useState<Record<string, MarketOrderBookResponse>>({});
+  const [kalshiBookCache, setKalshiBookCache] = useState<Record<string, KalshiOrderBookResponse>>({});
   const [loadingDeep, setLoadingDeep] = useState<boolean>(false);
   const [copiedReceipt, setCopiedReceipt] = useState<boolean>(false);
 
@@ -133,22 +136,24 @@ export function SpreadAuditView({
     loadPairs();
   }, [loadPairs]);
 
-  // Compute audits for all loaded rows — using live walked CLOB whenever fetched
+  // Compute audits for all loaded rows — using live walked CLOBs whenever fetched
   const auditedRows = useMemo(() => {
     return pairs.map((row) => {
       const cachedBook = bookCache[row.slug] ?? null;
+      const cachedKalshiBook = kalshiBookCache[row.slug] ?? null;
       return {
         row,
-        hasLiveBook: cachedBook !== null,
+        hasLiveBook: cachedBook !== null || cachedKalshiBook !== null,
         preview: runExecutionAudit({
           pair: row.pair,
           stakeUsd,
           mode,
           orderBook: cachedBook,
+          kalshiOrderBook: cachedKalshiBook,
         }),
       };
     });
-  }, [pairs, stakeUsd, mode, bookCache]);
+  }, [pairs, stakeUsd, mode, bookCache, kalshiBookCache]);
 
   const selectedEntry = useMemo(() => {
     return auditedRows.find((x) => x.row.slug === selectedSlug) ?? auditedRows[0] ?? null;
@@ -161,6 +166,7 @@ export function SpreadAuditView({
       return;
     }
     const pmLeg = selectedEntry.row.pair.legs.find((l) => l.venue === "polymarket");
+    const kLeg = selectedEntry.row.pair.legs.find((l) => l.venue === "kalshi");
     const pmSlug = pmLeg?.marketSlug;
     if (!pmSlug) {
       setDeepAudit(null);
@@ -175,16 +181,23 @@ export function SpreadAuditView({
       pmSlug,
       category: selectedEntry.row.category || "",
     });
+    if (kLeg?.ticker) {
+      qs.set("kalshiTicker", kLeg.ticker);
+    }
 
     fetch(`/api/audit?${qs.toString()}`)
       .then((r) => r.json())
       .then((data: AuditApiPayload) => {
         if (!cancelled && data.success) {
           setDeepAudit(data);
+          const slugKey = selectedEntry.row.slug;
           if (data.orderBook) {
-            const slugKey = selectedEntry.row.slug;
             const ob = data.orderBook;
             setBookCache((prev) => ({ ...prev, [slugKey]: ob }));
+          }
+          if (data.kalshiOrderBook) {
+            const kob = data.kalshiOrderBook;
+            setKalshiBookCache((prev) => ({ ...prev, [slugKey]: kob }));
           }
         }
       })
@@ -200,7 +213,7 @@ export function SpreadAuditView({
     };
   }, [selectedEntry?.row.slug]);
 
-  // Full live CLOB-walked audit recalculated instantaneously on every slider tick
+  // Full live dual-venue CLOB-walked audit recalculated instantaneously on every slider tick
   const liveAudit = useMemo(() => {
     if (!selectedEntry) return null;
     return runExecutionAudit({
@@ -208,6 +221,7 @@ export function SpreadAuditView({
       stakeUsd,
       mode,
       orderBook: deepAudit?.orderBook ?? null,
+      kalshiOrderBook: deepAudit?.kalshiOrderBook ?? null,
     });
   }, [selectedEntry, stakeUsd, mode, deepAudit]);
 
@@ -268,8 +282,8 @@ export function SpreadAuditView({
             Verify a Polymarket–Kalshi spread before you put capital in.
           </h1>
           <p className="instrument-lead">
-            Assay walks live Polymarket order books, deducts exact quadratic venue fees, and
-            flags expiration or wording mismatches so mirage spreads fail before execution.
+            Assay walks live Polymarket and Kalshi L2 order books, deducts exact quadratic venue
+            fees, and flags expiration or wording mismatches so mirage spreads fail before execution.
           </p>
         </div>
         <button
@@ -563,9 +577,11 @@ export function SpreadAuditView({
                       Execution economics at {formatExactUsd(stakeUsd, 0)} ({mode})
                     </h3>
                     <span className="band-meta">
-                      {liveAudit.pmBookWalk
-                        ? `Live Polymarket L2 CLOB walked (${liveAudit.pmBookWalk.levelsSwept} ask levels)`
-                        : "Top-of-book quote"}
+                      {liveAudit.pmBookWalk && liveAudit.kalshiBookWalk
+                        ? `Dual L2 CLOB walked (PM ${liveAudit.pmBookWalk.levelsSwept} lvl · Kalshi ${liveAudit.kalshiBookWalk.levelsSwept} lvl)`
+                        : liveAudit.pmBookWalk
+                          ? `Live Polymarket L2 CLOB walked (${liveAudit.pmBookWalk.levelsSwept} ask levels)`
+                          : "Top-of-book quote"}
                     </span>
                   </div>
 
@@ -658,7 +674,9 @@ export function SpreadAuditView({
                         <tr>
                           <td>Kalshi ({liveAudit.direction.kalshiAction})</td>
                           <td className="mono" style={{ fontSize: 12, color: "var(--color-muted)" }}>
-                            Top-of-book {mode === "taker" ? "ask" : "bid"} (mid {formatCents(liveAudit.kalshiMidpointUnit)})
+                            {liveAudit.kalshiBookWalk && mode === "taker"
+                              ? `Kalshi L2 VWAP across ${liveAudit.kalshiBookWalk.levelsSwept} lvl (+${liveAudit.kalshiBookWalk.slippageBps.toFixed(0)} bps)`
+                              : `Top-of-book ${mode === "taker" ? "ask" : "bid"} (mid ${formatCents(liveAudit.kalshiMidpointUnit)})`}
                           </td>
                           <td className="num">{formatCents(liveAudit.kalshiUnitEntry, 2)}</td>
                           <td className="num">
@@ -702,28 +720,41 @@ export function SpreadAuditView({
                   </div>
                 </div>
 
-                {/* Band 2: Live Polymarket CLOB Depth Walk + Kalshi Capacity */}
+                {/* Band 2: Dual-Venue Live L2 CLOB Depth Walk (Polymarket + Kalshi) */}
                 <div className="sheet-band">
                   <div className="band-head">
                     <h3 className="band-title">Order-book depth & liquidity capacity</h3>
                     <span className="band-meta">
                       {liveAudit.pmBookWalk
-                        ? `Total PM ${liveAudit.direction.pmSide.toUpperCase()} ask depth: ${formatUsd(liveAudit.pmBookWalk.totalDepthUsd)}`
-                        : "Loading live order book…"}
+                        ? `PM ${liveAudit.direction.pmSide.toUpperCase()} depth: ${formatUsd(liveAudit.pmBookWalk.totalDepthUsd)}${
+                            liveAudit.kalshiBookWalk
+                              ? ` · Kalshi ${liveAudit.direction.kalshiSide.toUpperCase()} depth: ${formatUsd(liveAudit.kalshiBookWalk.totalDepthUsd)}`
+                              : ""
+                          }`
+                        : "Loading live order books…"}
                     </span>
                   </div>
 
                   {liveAudit.pmBookWalk ? (
                     <ClobDepthLadder
                       walk={liveAudit.pmBookWalk}
-                      sideLabel={liveAudit.direction.pmSide.toUpperCase()}
+                      sideLabel={`PM ${liveAudit.direction.pmSide.toUpperCase()}`}
                     />
                   ) : (
                     <p style={{ fontSize: 13, color: "var(--color-muted)" }}>
                       {loadingDeep
-                        ? "Fetching live CLOB bids and asks from CoinStats…"
-                        : "Live L2 CLOB depth unavailable for this slug."}
+                        ? "Fetching live Polymarket CLOB bids and asks from CoinStats…"
+                        : "Live Polymarket L2 CLOB depth unavailable for this slug."}
                     </p>
+                  )}
+
+                  {liveAudit.kalshiBookWalk && (
+                    <div style={{ marginTop: 14 }}>
+                      <ClobDepthLadder
+                        walk={liveAudit.kalshiBookWalk}
+                        sideLabel={`KALSHI ${liveAudit.direction.kalshiSide.toUpperCase()}`}
+                      />
+                    </div>
                   )}
 
                   <div
@@ -740,12 +771,18 @@ export function SpreadAuditView({
                       color: "var(--color-ink-secondary)",
                     }}
                   >
-                    <strong style={{ color: "var(--color-ink)" }}>Kalshi liquidity check:</strong>{" "}
+                    <strong style={{ color: "var(--color-ink)" }}>
+                      {liveAudit.kalshiBookWalk
+                        ? "Kalshi L2 depth verified:"
+                        : "Kalshi liquidity check:"}
+                    </strong>{" "}
                     {liveAudit.kalshiCapacityNote}{" "}
-                    <span style={{ color: "var(--color-muted)" }}>
-                      (CoinStats publishes full L2 depth for Polymarket and top-of-book + OI for
-                      Kalshi.)
-                    </span>
+                    {!liveAudit.kalshiBookWalk && (
+                      <span style={{ color: "var(--color-muted)" }}>
+                        (Direct Kalshi L2 unavailable for this ticker; falling back to CoinStats
+                        top-of-book + OI.)
+                      </span>
+                    )}
                   </div>
                 </div>
 

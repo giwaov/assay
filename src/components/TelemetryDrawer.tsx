@@ -14,6 +14,7 @@ interface TelemetryPayload {
   telemetry: {
     liveCalls: number;
     cacheHits: number;
+    cacheBackend?: "upstash-redis" | "vercel-runtime-cache" | "in-memory";
     recentCalls: TelemetryEntry[];
   };
 }
@@ -85,7 +86,12 @@ export function TelemetryDrawer({
                       {data.telemetry.liveCalls} live
                     </div>
                     <div className="stat-block-sub">
-                      {data.telemetry.cacheHits} served from TTL cache
+                      {data.telemetry.cacheHits} served from{" "}
+                      {data.telemetry.cacheBackend === "upstash-redis"
+                        ? "Upstash Redis"
+                        : data.telemetry.cacheBackend === "vercel-runtime-cache"
+                          ? "Vercel Runtime Cache"
+                          : "in-memory TTL cache"}
                     </div>
                   </div>
                 </div>

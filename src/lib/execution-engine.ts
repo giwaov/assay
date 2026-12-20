@@ -4,6 +4,7 @@ import type {
   CrossVenueLeg,
   CrossVenuePairData,
   ExecutionAuditResult,
+  KalshiOrderBookResponse,
   MarketOrderBookResponse,
   OrderBookLevel,
   ParityFlag,
@@ -417,8 +418,9 @@ export function runExecutionAudit(params: {
   stakeUsd: number;
   mode: "taker" | "maker";
   orderBook?: MarketOrderBookResponse | null;
+  kalshiOrderBook?: KalshiOrderBookResponse | null;
 }): ExecutionAuditResult {
-  const { pair, mode, orderBook } = params;
+  const { pair, mode, orderBook, kalshiOrderBook } = params;
   const stakeUsd = Math.max(50, Math.min(250_000, Number.isFinite(params.stakeUsd) ? params.stakeUsd : 1000));
 
   const pmLeg = pair.legs.find((l) => l.venue === "polymarket") ?? pair.legs[0];
@@ -444,14 +446,26 @@ export function runExecutionAudit(params: {
   const grossMidpointCostPerPair = pmMidpointUnit + kalshiMidpointUnit;
   const headlineSpreadPct = Math.abs(pmYesMid - kYesMid) * 100;
 
-  // Determine entry ask/bid on Kalshi
-  const kYesAsk = kalshiLeg.bestAsk ?? kYesMid;
-  const kYesBid = kalshiLeg.bestBid ?? kYesMid;
-  // Buying No on Kalshi crosses the No ask = 1 - Yes bid (taker) or rests near No midpoint/bid (maker)
-  const kNoAsk = Math.max(0.001, Math.min(0.999, 1 - kYesBid));
-  const kNoBid = Math.max(0.001, Math.min(0.999, 1 - kYesAsk));
+  // Determine entry ask/bid on Kalshi (preferring live L2 book when available)
+  const kYesAsk =
+    (kalshiOrderBook?.books?.yes?.askLevels ?? 0) > 0
+      ? kalshiOrderBook!.books.yes.bestAsk
+      : kalshiLeg.bestAsk ?? kYesMid;
+  const kYesBid =
+    (kalshiOrderBook?.books?.yes?.bidLevels ?? 0) > 0
+      ? kalshiOrderBook!.books.yes.bestBid
+      : kalshiLeg.bestBid ?? kYesMid;
+  // Buying No on Kalshi crosses the No ask = 1 - Yes bid (taker) or rests near No bid (maker)
+  const kNoAsk =
+    (kalshiOrderBook?.books?.no?.askLevels ?? 0) > 0
+      ? kalshiOrderBook!.books.no.bestAsk
+      : Math.max(0.001, Math.min(0.999, 1 - kYesBid));
+  const kNoBid =
+    (kalshiOrderBook?.books?.no?.bidLevels ?? 0) > 0
+      ? kalshiOrderBook!.books.no.bestBid
+      : Math.max(0.001, Math.min(0.999, 1 - kYesAsk));
 
-  const kalshiUnitEntry =
+  const kalshiTopUnit =
     mode === "taker"
       ? kalshiSide === "yes"
         ? kYesAsk
@@ -477,7 +491,7 @@ export function runExecutionAudit(params: {
         ? Math.max(0.001, pmYesBid)
         : Math.max(0.001, pmNoBid);
 
-  // Solve matched contract count C iteratively so total outlay (entry + fees + CLOB sweep) fits stakeUsd
+  // Solve matched contract count C iteratively so total outlay (dual L2 sweeps + quadratic fees) fits stakeUsd
   const activePmAsks =
     mode === "taker" && orderBook?.books
       ? pmSide === "yes"
@@ -485,9 +499,18 @@ export function runExecutionAudit(params: {
         : orderBook.books.no.asks
       : null;
 
-  let contracts = Math.floor(stakeUsd / Math.max(0.05, pmTopUnit + kalshiUnitEntry));
+  const activeKalshiAsks =
+    mode === "taker" && kalshiOrderBook?.books
+      ? kalshiSide === "yes"
+        ? kalshiOrderBook.books.yes.asks
+        : kalshiOrderBook.books.no.asks
+      : null;
+
+  let contracts = Math.floor(stakeUsd / Math.max(0.05, pmTopUnit + kalshiTopUnit));
   let pmBookWalk: BookWalkResult | null = null;
+  let kalshiBookWalk: BookWalkResult | null = null;
   let pmUnitEntry = pmTopUnit;
+  let kalshiUnitEntry = kalshiTopUnit;
 
   for (let i = 0; i < 4; i++) {
     if (activePmAsks && activePmAsks.length > 0) {
@@ -495,6 +518,14 @@ export function runExecutionAudit(params: {
       pmUnitEntry = pmBookWalk.filledContracts > 0 ? pmBookWalk.vwapPrice : pmTopUnit;
     } else {
       pmUnitEntry = pmTopUnit;
+    }
+
+    if (activeKalshiAsks && activeKalshiAsks.length > 0) {
+      kalshiBookWalk = walkAskBook(activeKalshiAsks, Math.max(1, contracts));
+      kalshiUnitEntry =
+        kalshiBookWalk.filledContracts > 0 ? kalshiBookWalk.vwapPrice : kalshiTopUnit;
+    } else {
+      kalshiUnitEntry = kalshiTopUnit;
     }
 
     const pmFeeEst = computeVenueFee("polymarket", contracts, pmUnitEntry, pmLeg.fee, mode).feeUsd;
@@ -509,7 +540,7 @@ export function runExecutionAudit(params: {
     contracts = nextContracts;
   }
 
-  // Final walk & fee pass with converged contract count
+  // Final dual-venue walk & fee pass with converged contract count
   if (orderBook?.books) {
     const rawAsks = pmSide === "yes" ? orderBook.books.yes.asks : orderBook.books.no.asks;
     pmBookWalk = walkAskBook(rawAsks, contracts);
@@ -517,12 +548,31 @@ export function runExecutionAudit(params: {
       pmUnitEntry = pmBookWalk.vwapPrice;
     }
   }
+  if (kalshiOrderBook?.books) {
+    const rawKAsks =
+      kalshiSide === "yes" ? kalshiOrderBook.books.yes.asks : kalshiOrderBook.books.no.asks;
+    kalshiBookWalk = walkAskBook(rawKAsks, contracts);
+    if (mode === "taker" && kalshiBookWalk.filledContracts > 0) {
+      kalshiUnitEntry = kalshiBookWalk.vwapPrice;
+    }
+  }
 
-  // If Polymarket book lacks enough asks to fill contracts in taker mode, cap executable contracts at filledContracts for realistic accounting
-  const bookInsufficient =
+  // If either venue's live L2 book lacks enough asks to fill contracts in taker mode, cap executable contracts realistically
+  const pmBookInsufficient =
     mode === "taker" && pmBookWalk !== null && pmBookWalk.unfilledContracts > contracts * 0.05;
-  const executableContracts =
-    bookInsufficient && pmBookWalk ? Math.floor(pmBookWalk.filledContracts) : contracts;
+  const kalshiBookInsufficient =
+    mode === "taker" &&
+    kalshiBookWalk !== null &&
+    kalshiBookWalk.unfilledContracts > contracts * 0.05;
+  const bookInsufficient = pmBookInsufficient || kalshiBookInsufficient;
+
+  let executableContracts = contracts;
+  if (pmBookInsufficient && pmBookWalk) {
+    executableContracts = Math.min(executableContracts, Math.floor(pmBookWalk.filledContracts));
+  }
+  if (kalshiBookInsufficient && kalshiBookWalk) {
+    executableContracts = Math.min(executableContracts, Math.floor(kalshiBookWalk.filledContracts));
+  }
 
   const pmFeeCalc = computeVenueFee(
     "polymarket",
@@ -576,7 +626,7 @@ export function runExecutionAudit(params: {
     }
   }
 
-  // Kalshi capacity check (transparent top-of-book liquidity model)
+  // Kalshi capacity check (exact L2 orderbook when available; top-of-book + OI fallback otherwise)
   const kalshiLegUsd = executableContracts * kalshiUnitEntry;
   const kalshiVol24 = kalshiLeg.volume24hr ?? 0;
   const kalshiOI = kalshiLeg.openInterest ?? 0;
@@ -584,7 +634,17 @@ export function runExecutionAudit(params: {
   let kalshiCapacityTight = false;
   let kalshiCapacityNote = "";
 
-  if (kalshiVol24 <= 0 && kalshiOI < 500) {
+  if (kalshiBookWalk) {
+    if (kalshiBookInsufficient) {
+      kalshiCapacityTight = true;
+      kalshiCapacityNote = `Live Kalshi ${kalshiSide.toUpperCase()} book exhausted at ${Math.floor(kalshiBookWalk.filledContracts).toLocaleString()} / ${contracts.toLocaleString()} contracts ($${Math.round(kalshiBookWalk.totalDepthUsd).toLocaleString()} total resting asks).`;
+    } else if (kalshiBookWalk.slippageBps > 200) {
+      kalshiCapacityTight = true;
+      kalshiCapacityNote = `Live Kalshi L2 walk sweeps ${kalshiBookWalk.levelsSwept} ask level${kalshiBookWalk.levelsSwept === 1 ? "" : "s"} to ${(kalshiBookWalk.vwapPrice * 100).toFixed(2)}¢ VWAP (+${kalshiBookWalk.slippageBps.toFixed(0)} bps slippage; $${Math.round(kalshiBookWalk.totalDepthUsd).toLocaleString()} total ask depth).`;
+    } else {
+      kalshiCapacityNote = `Live Kalshi L2 ${kalshiSide === "yes" ? "Yes" : "No"} book walked cleanly across ${kalshiBookWalk.levelsSwept} level${kalshiBookWalk.levelsSwept === 1 ? "" : "s"} at ${(kalshiBookWalk.vwapPrice * 100).toFixed(2)}¢ VWAP ($${Math.round(kalshiBookWalk.totalDepthUsd).toLocaleString()} resting ask depth).`;
+    }
+  } else if (kalshiVol24 <= 0 && kalshiOI < 500) {
     kalshiCapacityTight = true;
     kalshiCapacityNote =
       "Kalshi shows $0 24h volume and negligible open interest. Quote is likely stale or unfillable.";
@@ -602,18 +662,29 @@ export function runExecutionAudit(params: {
   const parity = analyzeWordingAndDates(pmLeg, kalshiLeg);
 
   // Add liquidity flags if thin
-  if (bookInsufficient && pmBookWalk) {
+  if (pmBookInsufficient && pmBookWalk) {
     parity.flags.unshift({
       id: "pm-book-exhausted",
       severity: "critical",
       title: `Polymarket book exhausted at ${pmBookWalk.filledContracts.toLocaleString(undefined, { maximumFractionDigits: 0 })} / ${contracts.toLocaleString()} contracts`,
       detail: `Only $${Math.round(pmBookWalk.totalDepthUsd).toLocaleString()} of resting asks exist on the Polymarket ${pmSide.toUpperCase()} book.`,
     });
-  } else if (kalshiCapacityTight) {
+  }
+  if (kalshiBookInsufficient && kalshiBookWalk) {
+    parity.flags.unshift({
+      id: "kalshi-book-exhausted",
+      severity: "critical",
+      title: `Kalshi L2 book exhausted at ${kalshiBookWalk.filledContracts.toLocaleString(undefined, { maximumFractionDigits: 0 })} / ${contracts.toLocaleString()} contracts`,
+      detail: `Only $${Math.round(kalshiBookWalk.totalDepthUsd).toLocaleString()} of resting asks exist on the Kalshi ${kalshiSide.toUpperCase()} order book.`,
+    });
+  }
+  if (!bookInsufficient && kalshiCapacityTight) {
     parity.flags.push({
       id: "kalshi-thin",
       severity: "warn",
-      title: "Thin Kalshi liquidity relative to order size",
+      title: kalshiBookWalk
+        ? "Elevated Kalshi L2 book slippage"
+        : "Thin Kalshi liquidity relative to order size",
       detail: kalshiCapacityNote,
     });
   }
@@ -639,14 +710,16 @@ export function runExecutionAudit(params: {
       : `Contract terms diverge across venues; buying opposite sides does not guarantee a $1.00 payout.`;
   } else if (
     bookInsufficient ||
-    (kalshiVol24 <= 0 && kalshiOI < 1000) ||
-    (pmLeg.liquidity !== null && pmLeg.liquidity < 1500 && stakeUsd > 500)
+    (!kalshiBookWalk && kalshiVol24 <= 0 && kalshiOI < 1000) ||
+    (!pmBookWalk && pmLeg.liquidity !== null && pmLeg.liquidity < 1500 && stakeUsd > 500)
   ) {
     verdict = "THIN_BOOK";
     verdictLabel = "Thin book";
-    verdictSummary = bookInsufficient
+    verdictSummary = pmBookInsufficient
       ? `Polymarket order book cannot fill $${stakeUsd.toLocaleString()} without exhausting resting liquidity.`
-      : `Resting liquidity or 24h volume is too thin to clear $${stakeUsd.toLocaleString()} without severe slippage.`;
+      : kalshiBookInsufficient
+        ? `Kalshi L2 order book cannot fill $${stakeUsd.toLocaleString()} without exhausting resting liquidity.`
+        : `Resting liquidity or 24h volume is too thin to clear $${stakeUsd.toLocaleString()} without severe slippage.`;
   } else if (grossMidpointCostPerPair >= 1.0) {
     verdict = "NO_ARB";
     verdictLabel = "No positive edge";
@@ -659,7 +732,7 @@ export function runExecutionAudit(params: {
     verdict = "SUB_TBILL";
     verdictLabel = "Sub-T-bill lockup";
     verdictSummary = `Nets +$${netProfitUsd.toFixed(2)} (+${netReturnPct.toFixed(2)}%), but locking capital for ${Math.round(daysToExpiry ?? 0)} days yields ${annualizedIrrPct.toFixed(1)}% annualized — below the ${TBILL_BENCHMARK_PCT}% risk-free Treasury rate.`;
-  } else if (kalshiCapacityTight) {
+  } else if (kalshiCapacityTight && !kalshiBookWalk) {
     verdict = "THIN_BOOK";
     verdictLabel = "Capacity constrained";
     verdictSummary = `Math clears +$${netProfitUsd.toFixed(2)} (+${netReturnPct.toFixed(2)}%), but order size exceeds Kalshi's recent 24h volume ($${Math.round(kalshiVol24).toLocaleString()}). Scale stake down to test cleanly.`;
@@ -727,6 +800,7 @@ export function runExecutionAudit(params: {
     annualizedIrrPct,
     tbillBenchmarkPct: TBILL_BENCHMARK_PCT,
     pmBookWalk,
+    kalshiBookWalk,
     kalshiCapacityNote,
     kalshiCapacityTight,
     expiryDiffHours: parity.expiryDiffHours,

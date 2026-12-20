@@ -56,8 +56,8 @@ No other single crypto or prediction-market API exposes all four required data l
 18. `GET /v1/usage/credits` (0 credits)
     - Displays real-time CoinStats plan tier and remaining credit balance inside Assay's **API proof** drawer alongside every live endpoint call logged in the current session.
 
-## Credit Efficiency & Operating Economics
-- **Spread Audit (deep single-market walk):** ~7 credits (~$0.00028 on CoinStats Standard $199/mo plan).
+## Credit Efficiency, Dual-Venue L2 & Operating Economics
+- **Spread Audit (deep single-market walk):** ~7 CoinStats credits (~$0.00028 on CoinStats Standard $199/mo plan), paired in parallel with Kalshi's unauthenticated public v2 orderbook (`orderbook_fp`) for live dual-venue L2 ask depth walking.
 - **Trader Forensics Dossier (7 prediction endpoints + Polygon balance):** ~56 credits (~$0.0022).
 - **Signal Conflicts + Macro Anchor:** ~8 credits (~$0.00032).
-- With server-side TTL caching (`15s–180s`), Assay can serve thousands of daily active traders comfortably within CoinStats' Starter ($49/mo) or Standard ($199/mo) credit allocations.
+- **3-Tier Distributed Caching (`src/lib/cache.ts`):** Automatically tiers in-process L1 memory with **Upstash Redis REST** (when `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` are set) or **Vercel Runtime Cache** (`@vercel/functions` automatically on Vercel), keeping Assay comfortably within CoinStats' Starter ($49/mo) or Standard ($199/mo) credit allocations across multi-region serverless functions.
