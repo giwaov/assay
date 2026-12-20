@@ -443,3 +443,73 @@ export interface TelemetryEntry {
   cached: boolean;
   timestamp: string;
 }
+
+export interface BidWalkResult {
+  requestedContracts: number;
+  filledContracts: number;
+  unfilledContracts: number;
+  bestBid: number;
+  exitVwap: number;
+  worstBid: number;
+  realizableUsd: number;
+  exitSlippageBps: number;
+  levelsSwept: number;
+  totalBidDepthUsd: number;
+  exhausted: boolean;
+}
+
+export type PositionRiskStatus =
+  | "LIQUIDITY_TRAP"
+  | "SMART_MONEY_OPPOSED"
+  | "DRAWDOWN_ALERT"
+  | "CLEAR";
+
+export interface AuditedPortfolioPosition {
+  marketSlug: string;
+  eventSlug: string;
+  marketTitle: string;
+  outcome: string;
+  side: "yes" | "no";
+  size: number;
+  avgPrice: number;
+  currentPrice: number;
+  paperValueUsd: number;
+  cashPnlUsd: number;
+  percentPnl: number;
+  portfolioSharePct: number;
+  bidWalk: BidWalkResult | null;
+  realizableValueUsd: number;
+  exitHaircutUsd: number;
+  exitHaircutPct: number;
+  smartMoneySignal: string | null;
+  whaleSignal: string | null;
+  smartMoneyOpposed: boolean;
+  riskStatus: PositionRiskStatus;
+  riskLabel: string;
+  riskNote: string;
+}
+
+export type PortfolioRiskRating =
+  | "LIQUIDITY_TRAP"
+  | "SMART_MONEY_OPPOSED"
+  | "CONCENTRATED"
+  | "HEALTHY";
+
+export interface PortfolioRiskAudit {
+  riskRating: PortfolioRiskRating;
+  riskLabel: string;
+  ruling: string;
+  openCount: number;
+  clobAuditedCount: number;
+  totalPaperValueUsd: number;
+  auditedPaperValueUsd: number;
+  auditedRealizableUsd: number;
+  totalExitHaircutUsd: number;
+  exitHaircutPct: number;
+  totalUnrealizedPnlUsd: number;
+  largestPositionPct: number;
+  top3ConcentrationPct: number;
+  liquidityTrapCount: number;
+  smartMoneyOpposedCount: number;
+  positions: AuditedPortfolioPosition[];
+}

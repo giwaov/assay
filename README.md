@@ -41,6 +41,10 @@ Assay is a read-only, deterministic pre-trade clearing workbench powered live by
 - Separates live markets where high-dollar Whales and historically sharp Smart Money take opposing sides from aligned high-conviction markets and single-wallet noise (`INSUFFICIENT_DATA`).
 - Pairs live signal markets with CoinStats crypto spot prices (`BTC`, `ETH`, `SOL`), Global Market Cap, BTC Dominance, Crypto Fear & Greed Index, live order-book depth inspection, and breaking news.
 
+### 4. Portfolio Risk (Exit-Liquidity & Smart-Money Audit)
+- Paste any Polymarket `0x` wallet address (or jump straight from any Whale Forensics dossier) to walk resting Polymarket CLOB **bids** (`walkBidBook`) across the trader's top open positions and compute **realizable liquidation value** vs. paper mark-to-market value, exit slippage haircut (`$` and `bps`), single-market concentration, and live Smart Money opposition.
+- **Deep-Linkable Share URLs:** Every spread audit (`?tab=spreads&pair=...&stake=...&mode=...`), whale autopsy (`?tab=whales&wallet=0x...`), and portfolio audit (`?tab=portfolio&wallet=0x...`) generates a one-click shareable URL.
+
 ---
 
 ## Architecture

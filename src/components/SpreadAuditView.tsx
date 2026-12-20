@@ -73,27 +73,36 @@ function bannerClass(v: AuditVerdictCode): string {
 
 export function SpreadAuditView({
   onPairsMeta,
+  initialPairSlug,
+  initialStake,
+  initialMode,
+  onStateChange,
 }: {
   onPairsMeta?: (totalPaired: number, volume24h: number) => void;
+  initialPairSlug?: string | null;
+  initialStake?: number | null;
+  initialMode?: "taker" | "maker" | null;
+  onStateChange?: (state: { pair: string | null; stake: number; mode: "taker" | "maker" }) => void;
 }) {
   const [pairs, setPairs] = useState<PairedEventRow[]>([]);
   const [totalPaired, setTotalPaired] = useState<number>(0);
   const [loadingList, setLoadingList] = useState<boolean>(true);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [stakeUsd, setStakeUsd] = useState<number>(1000);
-  const [mode, setMode] = useState<"taker" | "maker">("taker");
+  const [stakeUsd, setStakeUsd] = useState<number>(initialStake ?? 1000);
+  const [mode, setMode] = useState<"taker" | "maker">(initialMode ?? "taker");
   const [sort, setSort] = useState<"gap" | "volume24hr" | "closing">("gap");
   const [category, setCategory] = useState<string>("all");
   const [searchText, setSearchText] = useState<string>("");
   const [appliedSearch, setAppliedSearch] = useState<string>("");
 
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(initialPairSlug ?? null);
   const [deepAudit, setDeepAudit] = useState<AuditApiPayload | null>(null);
   const [bookCache, setBookCache] = useState<Record<string, MarketOrderBookResponse>>({});
   const [kalshiBookCache, setKalshiBookCache] = useState<Record<string, KalshiOrderBookResponse>>({});
   const [loadingDeep, setLoadingDeep] = useState<boolean>(false);
   const [copiedReceipt, setCopiedReceipt] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const loadPairs = useCallback(async () => {
     setLoadingList(true);
@@ -158,6 +167,11 @@ export function SpreadAuditView({
   const selectedEntry = useMemo(() => {
     return auditedRows.find((x) => x.row.slug === selectedSlug) ?? auditedRows[0] ?? null;
   }, [auditedRows, selectedSlug]);
+
+  useEffect(() => {
+    if (!selectedEntry) return;
+    onStateChange?.({ pair: selectedEntry.row.slug, stake: stakeUsd, mode });
+  }, [selectedEntry?.row.slug, stakeUsd, mode, onStateChange]);
 
   // Fetch deep CLOB orderbook + resolution text + 7d history for selected market
   useEffect(() => {
@@ -272,6 +286,20 @@ export function SpreadAuditView({
     navigator.clipboard?.writeText(JSON.stringify(payload, null, 2));
     setCopiedReceipt(true);
     setTimeout(() => setCopiedReceipt(false), 1800);
+  };
+
+  const handleCopyShareLink = () => {
+    if (!selectedEntry || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.search = new URLSearchParams({
+      tab: "spreads",
+      pair: selectedEntry.row.slug,
+      stake: String(stakeUsd),
+      mode,
+    }).toString();
+    navigator.clipboard?.writeText(url.toString());
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
   };
 
   return (
@@ -561,6 +589,9 @@ export function SpreadAuditView({
                           Walking live CLOB…
                         </span>
                       )}
+                      <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
+                        {copiedLink ? "Copied share URL" : "Copy share link"}
+                      </button>
                       <button type="button" className="btn-secondary" onClick={handleCopyReceipt}>
                         {copiedReceipt ? "Copied receipt JSON" : "Copy audit receipt"}
                       </button>

@@ -1032,13 +1032,16 @@ button:disabled {
     height: auto;
     border-top: 1px solid var(--color-rule);
     padding-top: 4px;
-    justify-content: space-between;
-    overflow-x: visible;
+    justify-content: flex-start;
+    gap: 12px;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
   }
   .mode-tab {
-    padding: 8px 4px;
-    font-size: 13px;
+    padding: 8px 2px;
+    font-size: 12.5px;
     gap: 4px;
+    flex-shrink: 0;
   }
   .mode-count {
     display: none;

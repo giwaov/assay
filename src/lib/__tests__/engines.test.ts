@@ -8,7 +8,13 @@ import {
 } from "../execution-engine.ts";
 import { assessTraderCopyability } from "../copyability-engine.ts";
 import { parseKalshiOrderBook } from "../kalshi-parser.ts";
-import type { CrossVenuePairData, MarketOrderBookResponse, TraderSummary } from "../types.ts";
+import { auditPortfolioPositions, walkBidBook } from "../portfolio-engine.ts";
+import type {
+  CrossVenuePairData,
+  MarketOrderBookResponse,
+  TraderPosition,
+  TraderSummary,
+} from "../types.ts";
 
 test("Kalshi quadratic taker fee matches official formula at P=0.50", () => {
   const res = computeVenueFee(
@@ -418,4 +424,133 @@ test("Execution audit walks both Polymarket and Kalshi L2 ask ladders simultaneo
   assert.ok(audit.kalshiBookWalk && audit.kalshiBookWalk.levelsSwept === 2);
   assert.ok(audit.kalshiUnitEntry > 0.49 && audit.kalshiUnitEntry < 0.51);
   assert.equal(audit.verdict, "EXECUTABLE");
+});
+
+test("walkBidBook walks descending bids and detects exit book exhaustion", () => {
+  const walk = walkBidBook(
+    [
+      { price: 0.40, size: 500 },
+      { price: 0.50, size: 1000 },
+      { price: 0.45, size: 1000 },
+    ],
+    2200
+  );
+  assert.equal(walk.bestBid, 0.5);
+  assert.equal(walk.worstBid, 0.4);
+  assert.equal(walk.filledContracts, 2200);
+  assert.equal(walk.exhausted, false);
+  const expectedUsd = 1000 * 0.5 + 1000 * 0.45 + 200 * 0.4;
+  assert.ok(Math.abs(walk.realizableUsd - expectedUsd) < 1e-6);
+
+  const exhaustedWalk = walkBidBook([{ price: 0.5, size: 200 }], 1000);
+  assert.equal(exhaustedWalk.exhausted, true);
+  assert.equal(exhaustedWalk.unfilledContracts, 800);
+});
+
+test("auditPortfolioPositions flags exit liquidity haircut and Smart Money opposition", () => {
+  const positions: TraderPosition[] = [
+    {
+      conditionId: "0xa",
+      marketSlug: "thin-exit-market",
+      eventSlug: "thin-exit-event",
+      marketTitle: "Will thin market resolve Yes?",
+      outcome: "Yes",
+      size: 5000,
+      avgPrice: 0.6,
+      currentPrice: 0.6,
+      initialValue: 3000,
+      currentValue: 3000,
+      cashPnl: 0,
+      percentPnl: 0,
+      eventCategory: "politics",
+      updatedAt: null,
+    },
+    {
+      conditionId: "0xb",
+      marketSlug: "opposed-market",
+      eventSlug: "opposed-event",
+      marketTitle: "Will opposed market resolve Yes?",
+      outcome: "Yes",
+      size: 1000,
+      avgPrice: 0.5,
+      currentPrice: 0.5,
+      initialValue: 500,
+      currentValue: 500,
+      cashPnl: 0,
+      percentPnl: 0,
+      eventCategory: "crypto",
+      updatedAt: null,
+    },
+  ];
+
+  const thinBook: MarketOrderBookResponse = {
+    slug: "thin-exit-market",
+    conditionId: "0xa",
+    outcomes: ["Yes", "No"],
+    tickSize: 0.01,
+    minOrderSize: 5,
+    lastTradePrice: 0.6,
+    negRisk: false,
+    books: {
+      yes: {
+        outcome: "Yes",
+        bestBid: 0.58,
+        bestAsk: 0.62,
+        spread: 0.04,
+        midpoint: 0.6,
+        bidLevels: 2,
+        askLevels: 1,
+        bidDepth: 1000,
+        askDepth: 1000,
+        truncated: false,
+        bids: [
+          { price: 0.58, size: 1000 },
+          { price: 0.42, size: 1500 },
+        ],
+        asks: [{ price: 0.62, size: 2000 }],
+      },
+      no: {
+        outcome: "No",
+        bestBid: 0.38,
+        bestAsk: 0.42,
+        spread: 0.04,
+        midpoint: 0.4,
+        bidLevels: 1,
+        askLevels: 1,
+        bidDepth: 500,
+        askDepth: 500,
+        truncated: false,
+        bids: [{ price: 0.38, size: 1000 }],
+        asks: [{ price: 0.42, size: 1000 }],
+      },
+    },
+  };
+
+  const res = auditPortfolioPositions({
+    positions,
+    booksBySlug: { "thin-exit-market": thinBook },
+    signalsBySlug: {
+      "opposed-market": {
+        conditionId: "0xb",
+        question: "Will opposed market resolve Yes?",
+        slug: "opposed-market",
+        eventSlug: "opposed-event",
+        currentPrice: 0.5,
+        whaleSignal: "BULLISH",
+        smartMoneySignal: "STRONG_SELL",
+        whaleVolume: 50000,
+        smartMoneyVolume: 40000,
+        compositeSignal: -0.4,
+        signalVolume: 90000,
+        signalWallets: 12,
+        recommendation: "SELL",
+        eventCategory: "crypto",
+      },
+    },
+  });
+
+  assert.equal(res.riskRating, "LIQUIDITY_TRAP");
+  assert.equal(res.liquidityTrapCount, 1);
+  assert.equal(res.smartMoneyOpposedCount, 1);
+  assert.ok(res.totalExitHaircutUsd > 1500);
 });

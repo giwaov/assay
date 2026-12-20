@@ -62,7 +62,15 @@ function scoreBannerClass(score: number): string {
   return "autopsy-banner autopsy-banner-fail";
 }
 
-export function WhaleForensicsView() {
+export function WhaleForensicsView({
+  initialWallet,
+  onWalletChange,
+  onAuditPortfolio,
+}: {
+  initialWallet?: string | null;
+  onWalletChange?: (addr: string | null) => void;
+  onAuditPortfolio?: (addr: string) => void;
+}) {
   const [board, setBoard] = useState<"pnl30d" | "score" | "pnl">("pnl30d");
   const [queryInput, setQueryInput] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -71,11 +79,14 @@ export function WhaleForensicsView() {
   const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
 
-  const [selectedAddress, setSelectedAddress] = useState<string | null>(null);
+  const [selectedAddress, setSelectedAddress] = useState<string | null>(
+    initialWallet && /^0x[a-fA-F0-9]{40}$/.test(initialWallet) ? initialWallet : null
+  );
   const [dossier, setDossier] = useState<TraderDossierPayload | null>(null);
   const [loadingDossier, setLoadingDossier] = useState(false);
   const [dossierError, setDossierError] = useState<string | null>(null);
   const [checkingEth, setCheckingEth] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const loadTraders = useCallback(async () => {
     setLoadingList(true);
@@ -91,13 +102,14 @@ export function WhaleForensicsView() {
       const list: TraderListRow[] = json.traders ?? [];
       setRows(list);
       if (list.length > 0) {
-        setSelectedAddress((prev) =>
-          prev && list.some((r) => r.trader.walletAddress === prev)
-            ? prev
-            : list[0].trader.walletAddress
-        );
+        setSelectedAddress((prev) => {
+          if (prev && /^0x[a-fA-F0-9]{40}$/.test(prev)) return prev;
+          return list[0].trader.walletAddress;
+        });
       } else {
-        setSelectedAddress(null);
+        setSelectedAddress((prev) =>
+          prev && /^0x[a-fA-F0-9]{40}$/.test(prev) ? prev : null
+        );
       }
     } catch (e) {
       setListError(e instanceof Error ? e.message : "Failed to load traders");
@@ -138,8 +150,21 @@ export function WhaleForensicsView() {
       setDossier(null);
       return;
     }
+    onWalletChange?.(selectedAddress);
     fetchDossier(selectedAddress, false);
-  }, [selectedAddress, fetchDossier]);
+  }, [selectedAddress, fetchDossier, onWalletChange]);
+
+  const handleCopyShareLink = () => {
+    if (!selectedAddress || typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.search = new URLSearchParams({
+      tab: "whales",
+      wallet: selectedAddress,
+    }).toString();
+    navigator.clipboard?.writeText(url.toString());
+    setCopiedLink(true);
+    setTimeout(() => setCopiedLink(false), 1800);
+  };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -372,9 +397,32 @@ export function WhaleForensicsView() {
                 </h2>
                 <div
                   className="mono"
-                  style={{ fontSize: 12, color: "var(--color-muted)", marginBottom: 8 }}
+                  style={{
+                    fontSize: 12,
+                    color: "var(--color-muted)",
+                    marginBottom: 10,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    flexWrap: "wrap",
+                    gap: 8,
+                  }}
                 >
-                  {profile.walletAddress}
+                  <span>{profile.walletAddress}</span>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" className="btn-secondary" onClick={handleCopyShareLink}>
+                      {copiedLink ? "Copied share URL" : "Copy share link"}
+                    </button>
+                    {onAuditPortfolio && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => onAuditPortfolio(profile.walletAddress)}
+                      >
+                        Audit open positions →
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <p className="autopsy-ruling">{assessment.summary}</p>
               </div>

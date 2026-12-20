@@ -69,5 +69,9 @@ flowchart TB
 - **Cadence & Drawdown:** Computes median inter-trade seconds and <60s burst ratio from live `/trades`, plus 90-day peak-to-trough dollar drawdown and positive-day ratio from `/pnl-history`.
 - **Slippage Decay Model:** Simulates projected net ROI on a $1,000 mirrored bankroll across `0¢`, `+0.5¢`, `+1.5¢`, `+3.0¢`, and `+5.0¢` follower fill drag and computes exact breakeven slippage tolerance.
 
-### 4. Verification & Testing (`src/lib/__tests__/engines.test.ts`)
-Deterministic unit tests (9 tests) run natively via Node's test runner (`npm test`), verifying Kalshi quadratic fee rounding, Polymarket fee-exempt contracts, multi-level CLOB VWAP calculation, budget-capped USD order-book sweeps (`walkAskBookByUsd`), Kalshi binary reciprocal L2 orderbook parsing (`parseKalshiOrderBook`), dual-venue simultaneous L2 walking, 17-year settlement trap detection, clean executable edge detection, and trader archetype classification.
+### 4. Portfolio Risk Engine (`src/lib/portfolio-engine.ts`, `/api/portfolio/[address]`)
+- **Descending CLOB Bid Walk (`walkBidBook`):** Walks resting Polymarket `bids[]` from highest bid downward across a trader's top open positions to measure exact realizable liquidation cash versus paper mark-to-market value, exit slippage bps, and exit book exhaustion.
+- **Smart Money Opposition & Concentration:** Cross-references every open position against CoinStats' live `/v1/prediction/analytics/market-signals` feed and flags markets where Smart Money actively bets the opposing outcome, alongside Polygon collateral reserves from `/v1/wallet/balance`.
+
+### 5. Verification & Testing (`src/lib/__tests__/engines.test.ts`)
+Deterministic unit tests (11 tests) run natively via Node's test runner (`npm test`), verifying Kalshi quadratic fee rounding, Polymarket fee-exempt contracts, multi-level CLOB VWAP calculation, budget-capped USD order-book sweeps (`walkAskBookByUsd`), Kalshi binary reciprocal L2 orderbook parsing (`parseKalshiOrderBook`), dual-venue simultaneous L2 walking, descending CLOB bid liquidation (`walkBidBook`), portfolio exit-haircut & Smart Money opposition detection (`auditPortfolioPositions`), 17-year settlement trap detection, clean executable edge detection, and trader archetype classification.
