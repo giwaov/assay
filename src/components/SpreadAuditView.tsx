@@ -41,6 +41,7 @@ import {
   VenueDot,
   WarnTriangleIcon,
 } from "./Icons";
+import { SelectMenu } from "./SelectMenu";
 import { AutopsySheetSkeleton, LedgerSkeleton } from "./Skeletons";
 import { useToast } from "./Toast";
 import { InfoTooltip } from "./Tooltip";
@@ -432,29 +433,25 @@ export function SpreadAuditView({
             </button>
           </div>
 
-          <select
-            aria-label="Sort markets"
-            className="select-box"
+          <SelectMenu
+            ariaLabel="Sort markets"
+            minWidth={184}
             value={sort}
-            onChange={(e) => setSort(e.target.value as "gap" | "volume24hr" | "closing")}
-          >
-            <option value="gap">Largest headline gap</option>
-            <option value="volume24hr">Highest 24h volume</option>
-            <option value="closing">Closing soonest</option>
-          </select>
+            onChange={(val) => setSort(val)}
+            options={[
+              { value: "gap", label: "Largest headline gap" },
+              { value: "volume24hr", label: "Highest 24h volume" },
+              { value: "closing", label: "Closing soonest" },
+            ]}
+          />
 
-          <select
-            aria-label="Filter category"
-            className="select-box"
+          <SelectMenu
+            ariaLabel="Filter category"
+            minWidth={154}
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            {CATEGORIES.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => setCategory(val)}
+            options={CATEGORIES.map((c) => ({ value: c.id, label: c.label }))}
+          />
 
           <form
             onSubmit={(e) => {

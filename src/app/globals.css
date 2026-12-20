@@ -542,6 +542,106 @@ button:disabled {
   padding-right: 12px;
 }
 
+.select-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.select-menu-trigger {
+  width: 100%;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 11px;
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-xs);
+  background-color: var(--color-surface-well);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--dur-fast) var(--ease-crisp),
+    box-shadow var(--dur-fast) var(--ease-crisp),
+    background-color var(--dur-fast) var(--ease-crisp);
+}
+
+.select-menu-trigger:hover {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface);
+}
+
+.select-menu-trigger:focus-visible,
+.select-menu-trigger.is-open {
+  outline: none;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-ring);
+  background-color: var(--color-surface);
+}
+
+.select-menu-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select-menu-chevron {
+  color: var(--color-muted);
+  transition: transform var(--dur-fast) var(--ease-crisp);
+}
+
+.select-menu-trigger.is-open .select-menu-chevron {
+  transform: rotate(180deg);
+  color: var(--color-accent);
+}
+
+.select-menu-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 100%;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--color-surface-elevated);
+  border: 1px solid var(--color-rule-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-md);
+  z-index: 80;
+  animation: fadeSlideUp 150ms var(--ease-crisp) both;
+}
+
+.select-menu-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border-radius: var(--radius-xs);
+  font-size: 13px;
+  color: var(--color-ink-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.select-menu-option.is-active,
+.select-menu-option:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-ink);
+}
+
+.select-menu-option.is-selected {
+  background: var(--color-surface-selected);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.select-menu-check {
+  color: var(--color-accent);
+}
+
 .select-box:focus,
 .search-box:focus {
   outline: none;

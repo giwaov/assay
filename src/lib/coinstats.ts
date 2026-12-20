@@ -2,19 +2,52 @@ import { cacheGet, cacheSet, getActiveCacheBackend } from "./cache";
 import type { TelemetryEntry } from "./types";
 
 const BASE_URL = "https://api.coinstats.app";
+const STALE_FALLBACK_MAX_AGE_MS = 10 * 60_000;
+const MAX_ATTEMPTS = 3;
 
-// Keep in-flight dedup & telemetry persistent across Next.js dev hot reloads via globalThis
+interface StaleEntry {
+  value: unknown;
+  storedAt: number;
+}
+
+// Keep in-flight dedup, stale fallback, & telemetry persistent across Next.js dev hot reloads via globalThis
 const globalState = globalThis as unknown as {
   __assayInFlight?: Map<string, Promise<unknown>>;
+  __assayStaleFallback?: Map<string, StaleEntry>;
   __assayTelemetry?: TelemetryEntry[];
   __assayTotalLiveCalls?: number;
   __assayCacheHits?: number;
 };
 
 const inFlight = (globalState.__assayInFlight ??= new Map());
+const staleFallback = (globalState.__assayStaleFallback ??= new Map());
 const telemetry = (globalState.__assayTelemetry ??= []);
 globalState.__assayTotalLiveCalls ??= 0;
 globalState.__assayCacheHits ??= 0;
+
+function readStaleFallback<T>(path: string): T | null {
+  const entry = staleFallback.get(path);
+  if (!entry) return null;
+  if (Date.now() - entry.storedAt > STALE_FALLBACK_MAX_AGE_MS) {
+    staleFallback.delete(path);
+    return null;
+  }
+  return entry.value as T;
+}
+
+function writeStaleFallback<T>(path: string, value: T) {
+  staleFallback.set(path, { value, storedAt: Date.now() });
+  if (staleFallback.size > 160) {
+    const oldest = staleFallback.keys().next().value;
+    if (oldest) staleFallback.delete(oldest);
+  }
+}
+
+function backoffDelayMs(attempt: number): number {
+  const base = attempt === 0 ? 350 : 950;
+  const jitter = Math.floor(Math.random() * 220);
+  return base + jitter;
+}
 
 function recordTelemetry(endpoint: string, status: number, durationMs: number, cached: boolean) {
   if (cached) {
@@ -93,8 +126,9 @@ export async function coinStatsFetch<T>(
   const promise = (async () => {
     const started = Date.now();
     let lastError: unknown;
+    let lastStatus = 504;
 
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
@@ -103,7 +137,7 @@ export async function coinStatsFetch<T>(
           headers: {
             "X-API-KEY": apiKey,
             Accept: "application/json",
-            "User-Agent": "Assay-Clearing-Engine/1.0",
+            "User-Agent": "Assay-Clearing-Engine/2.1",
           },
           signal: controller.signal,
           cache: "no-store",
@@ -114,9 +148,18 @@ export async function coinStatsFetch<T>(
 
         if (!res.ok) {
           const text = await res.text().catch(() => "");
-          if ((res.status === 429 || res.status >= 500) && attempt === 0) {
-            await new Promise((r) => setTimeout(r, 450));
+          lastStatus = res.status;
+          const retryable = res.status === 429 || res.status >= 500;
+          if (retryable && attempt < MAX_ATTEMPTS - 1) {
+            await new Promise((r) => setTimeout(r, backoffDelayMs(attempt)));
             continue;
+          }
+          if (retryable && !options?.bypassCache) {
+            const recovered = readStaleFallback<T>(path);
+            if (recovered !== null) {
+              recordTelemetry(path, 200, durationMs, true);
+              return recovered;
+            }
           }
           recordTelemetry(path, res.status, durationMs, false);
           throw new CoinStatsError(
@@ -130,6 +173,7 @@ export async function coinStatsFetch<T>(
         recordTelemetry(path, res.status, durationMs, false);
 
         if (ttlMs > 0) {
+          writeStaleFallback(path, data);
           await cacheSet(`cs:${path}`, data, ttlMs, ["coinstats"]);
         }
         return data;
@@ -139,20 +183,27 @@ export async function coinStatsFetch<T>(
         if (err instanceof CoinStatsError) {
           throw err;
         }
-        if (attempt === 0) {
-          await new Promise((r) => setTimeout(r, 350));
+        if (attempt < MAX_ATTEMPTS - 1) {
+          await new Promise((r) => setTimeout(r, backoffDelayMs(attempt)));
           continue;
         }
       }
     }
 
     const durationMs = Date.now() - started;
-    recordTelemetry(path, 504, durationMs, false);
+    if (!options?.bypassCache) {
+      const recovered = readStaleFallback<T>(path);
+      if (recovered !== null) {
+        recordTelemetry(path, 200, durationMs, true);
+        return recovered;
+      }
+    }
+    recordTelemetry(path, lastStatus, durationMs, false);
     throw new CoinStatsError(
       `CoinStats API request failed for ${path}: ${
         lastError instanceof Error ? lastError.message : "Network timeout"
       }`,
-      504,
+      lastStatus,
       path
     );
   })();
