@@ -6,7 +6,7 @@
 
 **Pre-trade clearing, cross-venue execution auditing, and trader copyability forensics for prediction markets.**
 
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel%20Production-0F6B4C?style=for-the-badge)](https://assay-giwaovs-projects.vercel.app)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-assaymarkets.vercel.app-0F6B4C?style=for-the-badge)](https://assaymarkets.vercel.app)
 [![Built with CoinStats API](https://img.shields.io/badge/Built%20with-CoinStats%20API-17457A?style=for-the-badge)](https://coinstats.app/api-docs/)
 [![Track 03](https://img.shields.io/badge/CoinStats%20Hackathon-Track%2003%3A%20DeFi%2C%20Prediction%20%26%20Risk-525B63?style=for-the-badge)](https://coinstats.app/api/hackathon/#tracks)
 [![Demo Video](https://img.shields.io/badge/Demo%20Video-v1.0.0%20Release-C4321D?style=for-the-badge)](https://github.com/giwaov/assay/releases/tag/v1.0.0)
